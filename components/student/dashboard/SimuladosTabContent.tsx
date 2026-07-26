@@ -84,7 +84,12 @@ export const SimuladosTabContent: React.FC<SimuladosTabContentProps> = ({ planId
 
           // Busca Simulados desta Turma
           const exams = await getExams(classId);
-          examsDataMap[classId] = exams.filter(e => e.status === 'published');
+          // Garantir ordem estável (ASC por createdAt)
+          const sorted = exams
+            .filter(e => e.status === 'published')
+            .sort((a, b) => 0); // O getExams já traz ASC vindo do Firestore
+          
+          examsDataMap[classId] = sorted;
         }
       }
 

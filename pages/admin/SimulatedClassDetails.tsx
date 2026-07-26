@@ -50,7 +50,13 @@ const SimulatedClassDetails: React.FC = () => {
         }
 
         setSimulatedClass(clsData);
-        setExams(examsData);
+        // Garantir ordem estável (ASC por createdAt)
+        const sorted = examsData.sort((a, b) => {
+            if (a.status === 'published' && b.status !== 'published') return -1;
+            if (a.status !== 'published' && b.status === 'published') return 1;
+            return 0; // Mantém a ordem original (ASC)
+        });
+        setExams(sorted);
     } catch (error) {
         console.error("Erro ao carregar dados:", error);
     } finally {

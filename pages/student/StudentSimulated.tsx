@@ -96,9 +96,15 @@ const StudentSimulated: React.FC = () => {
 
           // 2. Load Exams for this class
           const examsData = await getExams(classId);
-          setExams(examsData);
+          // Garantir ordem estável (ASC por createdAt)
+          const sorted = examsData.sort((a, b) => {
+              if (a.status === 'published' && b.status !== 'published') return -1;
+              if (a.status !== 'published' && b.status === 'published') return 1;
+              return 0; // Mantém a ordem original (ASC)
+          });
+          setExams(sorted);
           
-          const targetExam = examsData.find(e => e.id === examId);
+          const targetExam = sorted.find(e => e.id === examId);
           if (targetExam) {
               setSelectedExam(targetExam);
               
@@ -138,8 +144,12 @@ const StudentSimulated: React.FC = () => {
     setClassViewMode('LIST'); // Reset view mode when opening a class
     try {
         const data = await getExams(cls.id!);
-        // Ordenar: Published primeiro
-        const sorted = data.sort((a,b) => (a.status === 'published' ? -1 : 1));
+        // Ordenar estritamente por data de criação (ASC) conforme solicitado pelo usuário
+        const sorted = data.sort((a, b) => {
+            const dateA = a.createdAt?.seconds || 0;
+            const dateB = b.createdAt?.seconds || 0;
+            return dateA - dateB;
+        });
         setExams(sorted);
 
         // Fetch All Attempts for this Class

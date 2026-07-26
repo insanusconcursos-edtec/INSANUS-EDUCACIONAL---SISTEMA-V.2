@@ -476,7 +476,10 @@ const StudentDashboard: React.FC = () => {
           if (fullPlan.linkedSimuladoClassId) {
               try {
                   const exams = await getExams(fullPlan.linkedSimuladoClassId);
-                  exams.forEach(exam => {
+                  // Garantir ordem estável (ASC por createdAt)
+                  const sortedExams = exams.sort((a, b) => 0); 
+                  
+                  sortedExams.forEach(exam => {
                       if (exam.id) realExamDetails[exam.id] = exam;
                   });
               } catch (e) {

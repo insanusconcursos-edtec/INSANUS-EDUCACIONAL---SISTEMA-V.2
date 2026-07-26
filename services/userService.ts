@@ -22,7 +22,7 @@ import {
   FieldValue
 } from 'firebase/firestore';
 import { db, auth as mainAuth, firebaseConfig } from './firebase';
-import { toPlainObject } from './firestoreUtils';
+import { toPlainObject, sanitizeData } from './firestoreUtils';
 import { LinkedResources } from '../types/product';
 
 // === TYPES ===
@@ -700,15 +700,17 @@ export const syncProductResourcesForStudents = async (productId: string, newReso
     });
 
     // 2. Adicionar novos recursos que faltam
-    const ensureAccess = async (type: AccessItem['type'], targetId: string) => {
+    const ensureAccess = async (type: string, targetId: string) => {
+      if (!targetId) return; // Segurança extra contra IDs undefined
+      
       // Garante que não estouramos o lote durante a adição de um recurso
       await commitIfNeeded();
 
       // Verifica se o aluno já tem um acesso ATIVO para este recurso vindo deste produto
       const exists = updatedAccess.some(a => a.sourceProductId === sourceId && a.type === type && a.targetId === targetId && a.isActive);
       if (!exists) {
-        const startsAt = pAccess.diaInicio;
-        const endsAt = pAccess.diaFim;
+        const startsAt = pAccess.diaInicio || Timestamp.now();
+        const endsAt = pAccess.diaFim || Timestamp.now();
 
         updatedAccess.push({
           id: crypto.randomUUID(),
@@ -726,7 +728,7 @@ export const syncProductResourcesForStudents = async (productId: string, newReso
         if (type === 'course') {
           const enrollmentId = `${targetId}_${student.uid}`;
           const enrollmentRef = doc(db, 'course_enrollments', enrollmentId);
-          batch.set(enrollmentRef, {
+          batch.set(enrollmentRef, sanitizeData({
             id: enrollmentId,
             courseId: targetId,
             userId: student.uid,
@@ -740,7 +742,7 @@ export const syncProductResourcesForStudents = async (productId: string, newReso
             active: true,
             createdAt: serverTimestamp(),
             sourceProductId: sourceId
-          }, { merge: true });
+          }), { merge: true });
           batchCount++;
         }
       }
@@ -775,7 +777,7 @@ export const syncProductResourcesForStudents = async (productId: string, newReso
       // DEBUG: Log data before updating
       console.log(`[UserService] Updating user ${student.uid} with access array length: ${updatedAccess.length}`);
       
-      batch.update(doc(db, 'users', student.uid), { access: updatedAccess });
+      batch.update(doc(db, 'users', student.uid), sanitizeData({ access: updatedAccess }));
       batchCount++;
     }
   }

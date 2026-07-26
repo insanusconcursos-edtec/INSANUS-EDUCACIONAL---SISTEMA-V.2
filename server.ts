@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 
+console.log(">>>> [VERSION-CHECK] SERVER VERSION 2.0 - RESTART SUCCESSFUL <<<<");
 console.log(">>>> [REMIX-BOOT] Iniciando checkout seguro <<<<");
 
 import { fetchPandaVideoTranscription } from './src/backend/services/pandaVideoService.js';
@@ -1542,15 +1543,19 @@ async function startServer() {
 
     await setupVite(app);
     
-    // Inicializar listeners de segundo plano e limpar duplicados
-    initOrderNotificationListener();
-    initStudyReminderCron();
-    await cleanupExistingDuplicates();
-
     if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
       app.listen(PORT, '0.0.0.0', () => {
         process.stdout.write(`>>>> [SISTEMA] SERVIDOR RODANDO NA PORTA ${PORT} <<<<\n`);
         console.log(`Server running on http://localhost:${PORT}`);
+        
+        // Inicializar listeners de segundo plano após o servidor estar pronto
+        try {
+          initOrderNotificationListener();
+          initStudyReminderCron();
+          // cleanupExistingDuplicates(); // Comentado por ser potencialmente lento no boot
+        } catch (bgError) {
+          console.error("Erro ao inicializar tarefas de segundo plano:", bgError);
+        }
       });
     } else if (process.env.VERCEL) {
         process.stdout.write(">>>> [SISTEMA] SERVIDOR RODANDO EM MODO VERCEL (SERVERLESS) <<<<\n");

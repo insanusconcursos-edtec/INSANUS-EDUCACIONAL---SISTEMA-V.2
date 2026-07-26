@@ -40,7 +40,13 @@ const SimulatedClassDetails: React.FC<SimulatedClassDetailsProps> = ({ classData
     if (!classData.id) return;
     try {
         const examsData = await getExams(classData.id);
-        setExams(examsData);
+        // Ordenar estritamente por data de criação (ASC) conforme solicitado pelo usuário
+        const sorted = examsData.sort((a, b) => {
+            const dateA = a.createdAt?.seconds || 0;
+            const dateB = b.createdAt?.seconds || 0;
+            return dateA - dateB;
+        });
+        setExams(sorted);
     } catch (error) {
         console.error("Erro ao carregar simulados:", error);
     } finally {

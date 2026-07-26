@@ -2,7 +2,7 @@
  * Utilitários para lidar com objetos do Firestore e evitar erros de estrutura circular.
  */
 
-const isFirestoreObject = (obj: any): boolean => {
+function isFirestoreObject(obj: any): boolean {
   if (!obj || typeof obj !== 'object') return false;
   
   // Robust check for Firestore objects even when minified
@@ -18,7 +18,7 @@ const isFirestoreObject = (obj: any): boolean => {
     // CollectionReference / Query
     (typeof obj.where === 'function' && typeof obj.orderBy === 'function')
   );
-};
+}
 
 /**
  * Converte objetos do Firestore (ou qualquer objeto) em um objeto "Plain" (apenas dados).
@@ -112,6 +112,10 @@ export const sanitizeData = (obj: any, seen = new WeakSet()): any => {
   seen.add(obj);
   const newObj: any = {};
   Object.keys(obj).forEach(key => {
+    if (obj[key] !== undefined && obj[key] !== null && typeof obj[key] === 'object' && Object.keys(obj[key]).length === 0 && !(obj[key] instanceof Date) && !isFirestoreObject(obj[key])) {
+       // Opcional: remover objetos vazios se necessário, mas por enquanto vamos focar apenas no undefined
+    }
+
     if (obj[key] !== undefined) {
       newObj[key] = sanitizeData(obj[key], seen);
     }

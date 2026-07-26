@@ -267,12 +267,17 @@ export const StudentAutoDiagnosis: React.FC<{ exam: SimulatedExam, attempt: Simu
             }
 
             const rawTopic = qData.topic || "";
+            const comment = qData.comment || "";
             // Handle if topic is array (legacy) or string
             const topicName = Array.isArray(rawTopic) ? rawTopic.join(", ") : rawTopic;
 
-            return { subject: subjectName || "Conteúdo Geral", topic: topicName };
+            return { 
+                subject: subjectName || "Conteúdo Geral", 
+                topic: topicName,
+                comment: comment 
+            };
         }
-        return { subject: "Conteúdo Geral", topic: "" };
+        return { subject: "Conteúdo Geral", topic: "", comment: "" };
     };
 
     // 4. MOTOR DE CÁLCULO
@@ -292,8 +297,13 @@ export const StudentAutoDiagnosis: React.FC<{ exam: SimulatedExam, attempt: Simu
         for (let i = 1; i <= exam.questionCount; i++) {
             const reasonId = answersMap[i];
             if (!reasonId) continue;
-            const { subject, topic } = getQuestionMeta(i);
-            const displayTopic = topic && topic.trim() !== "" ? topic : `Questão ${i}`;
+            const { subject, topic, comment } = getQuestionMeta(i);
+            
+            let displayTopic = topic && topic.trim() !== "" ? topic : `Questão ${i}`;
+            if (comment && comment.trim() !== "") {
+                displayTopic = `${displayTopic} (${comment})`;
+            }
+
             if (!analysisBySubject[subject]) analysisBySubject[subject] = { strong: 0, weak: 0, review: 0, topicsToStudy: [], topicsToReview: [], topicsStrong: [] };
             
             const status = getQuestionStatus(i);
@@ -395,7 +405,12 @@ export const StudentAutoDiagnosis: React.FC<{ exam: SimulatedExam, attempt: Simu
                                                 <div className="flex flex-col items-center text-center w-full">
                                                     <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Questão {qNum}</span>
                                                     <span className="text-[11px] text-yellow-500/90 font-bold uppercase whitespace-normal break-words w-full">{subject}</span>
-                                                    <span className="text-[10px] text-gray-400 font-medium whitespace-normal break-words w-full leading-tight">{topic || "-"}</span>
+                                                    <span className="text-[10px] text-gray-400 font-medium whitespace-normal break-words w-full leading-tight mb-1">{topic || "-"}</span>
+                                                    {getQuestionMeta(qNum).comment && (
+                                                        <span className="text-[9px] text-zinc-500 italic font-medium bg-zinc-800/50 px-2 py-0.5 rounded border border-zinc-800 w-full mt-1">
+                                                            "{getQuestionMeta(qNum).comment}"
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="flex-1 flex items-center w-full">

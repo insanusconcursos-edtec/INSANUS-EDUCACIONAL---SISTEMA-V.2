@@ -1,7 +1,7 @@
 import { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './firebase';
-import { toPlainObject } from './firestoreUtils';
+import { toPlainObject, sanitizeData } from './firestoreUtils';
 import { Product } from '../types/product';
 
 const COLLECTION_NAME = 'ticto_products';
@@ -60,11 +60,11 @@ export const getProductByOfferId = async (offerId: string): Promise<{ product: P
 
 export const createProduct = async (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {
   try {
-    const docRef = await addDoc(collection(db, COLLECTION_NAME), {
+    const docRef = await addDoc(collection(db, COLLECTION_NAME), sanitizeData({
       ...product,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
-    });
+    }));
     return docRef.id;
   } catch (error) {
     console.error('Error creating product:', error);
@@ -75,10 +75,10 @@ export const createProduct = async (product: Omit<Product, 'id' | 'createdAt' | 
 export const updateProduct = async (id: string, product: Partial<Omit<Product, 'id' | 'createdAt'>>): Promise<void> => {
   try {
     const docRef = doc(db, COLLECTION_NAME, id);
-    await updateDoc(docRef, {
+    await updateDoc(docRef, sanitizeData({
       ...product,
       updatedAt: serverTimestamp()
-    });
+    }));
   } catch (error) {
     console.error('Error updating product:', error);
     throw error;
