@@ -229,7 +229,10 @@ const PresentialClassManager: React.FC = () => {
               <h2 className="text-xl font-bold text-white">Ambiente de Ensino Virtual</h2>
               <p className="text-sm text-gray-400">Gerencie os recursos online, módulos, vídeos e PDFs que ficarão disponíveis para os alunos desta turma presencial.</p>
             </div>
-            <TeachingEnvironment classId={currentClass.id} />
+            <TeachingEnvironment 
+              classId={currentClass.id} 
+              masterClassId={currentClass.masterClassId} 
+            />
           </div>
         );
       case 'PLANNING':

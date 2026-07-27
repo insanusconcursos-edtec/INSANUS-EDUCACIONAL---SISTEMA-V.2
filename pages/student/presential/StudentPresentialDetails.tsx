@@ -58,6 +58,7 @@ export const StudentPresentialDetails: React.FC = () => {
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [selectedModule, setSelectedModule] = useState<CourseModule | null>(null);
   const [loadingModules, setLoadingModules] = useState(false);
+  const [teachingClassId, setTeachingClassId] = useState<string>(classId || '');
 
   const tabs = React.useMemo(() => [
     { id: 'TEACHING', label: 'ÁREA DE ENSINO', icon: GraduationCap, show: hasModules },
@@ -74,46 +75,84 @@ export const StudentPresentialDetails: React.FC = () => {
         try {
           const data = await classService.getClassById(classId);
           if (data) {
-            setCurrentClass(data);
-            
-            // Check content availability in parallel
-            // Subjects, Topics and Modules are now unique to each class
-            const [modulesData, eventsData, subjectsData, liveEventsData] = await Promise.all([
+            // Check content availability for current class
+            let [modulesData, eventsData, subjectsData, liveEventsData] = await Promise.all([
               courseService.getModules(classId),
               classScheduleService.getScheduleEventsByClass(classId),
               curriculumService.getSubjectsByClass(classId),
               liveEventService.getLiveEventsByPresentialClass(classId)
             ]);
-            
-            const hModules = modulesData.length > 0;
-            const hSchedule = eventsData.length > 0;
-            const hPlanning = subjectsData.length > 0;
-            const hLive = liveEventsData.length > 0;
-            
-            // For Simulateds, we check the child first, then the master
-            let hSimulated = !!data.linkedSimulatedId;
-            if (!hSimulated && data.masterClassId) {
-              const masterData = await classService.getClassById(data.masterClassId);
-              if (masterData?.linkedSimulatedId) {
-                hSimulated = true;
-                // Update the current class state with the master's simulated ID if needed for the UI
-                setCurrentClass(prev => prev ? ({ ...prev, linkedSimulatedId: masterData.linkedSimulatedId }) : null);
+
+            let tId = classId;
+            let currentLinkedSimulatedId = data.linkedSimulatedId;
+            let currentLinkedCourseId = data.linkedCourseId;
+            let currentLinkedCourseTabLabel = data.linkedCourseTabLabel;
+
+            // Inheritance Logic: Fallback to master class for teaching environment if child is empty
+            if (data.masterClassId) {
+              const needsModules = modulesData.length === 0;
+              const needsLiveEvents = liveEventsData.length === 0;
+              const needsSimulated = !currentLinkedSimulatedId;
+              const needsLinkedCourse = !currentLinkedCourseId;
+
+              if (needsModules || needsLiveEvents || needsSimulated || needsLinkedCourse) {
+                const masterData = await classService.getClassById(data.masterClassId);
+                if (masterData) {
+                  // Modules inheritance
+                  if (needsModules) {
+                    const masterModules = await courseService.getModules(data.masterClassId);
+                    if (masterModules.length > 0) {
+                      modulesData = masterModules;
+                      tId = data.masterClassId;
+                    }
+                  }
+                  
+                  // Live Events inheritance
+                  if (needsLiveEvents) {
+                    const masterLiveEvents = await liveEventService.getLiveEventsByPresentialClass(data.masterClassId);
+                    if (masterLiveEvents.length > 0) {
+                      liveEventsData = masterLiveEvents;
+                    }
+                  }
+
+                  // Simulateds inheritance
+                  if (needsSimulated && masterData.linkedSimulatedId) {
+                    currentLinkedSimulatedId = masterData.linkedSimulatedId;
+                  }
+
+                  // Linked Course inheritance
+                  if (needsLinkedCourse && masterData.linkedCourseId) {
+                    currentLinkedCourseId = masterData.linkedCourseId;
+                    currentLinkedCourseTabLabel = masterData.linkedCourseTabLabel;
+                  }
+                }
               }
             }
-            
-            setHasModules(hModules);
-            setHasSchedule(hSchedule);
-            setHasPlanning(hPlanning);
+
+            // Update state with (potentially inherited) values
+            const updatedClass = {
+              ...data,
+              linkedSimulatedId: currentLinkedSimulatedId,
+              linkedCourseId: currentLinkedCourseId,
+              linkedCourseTabLabel: currentLinkedCourseTabLabel
+            };
+
+            setCurrentClass(updatedClass);
+            setTeachingClassId(tId);
             setModules(modulesData);
             setClassLiveEvents(liveEventsData);
+            
+            setHasModules(modulesData.length > 0);
+            setHasSchedule(eventsData.length > 0);
+            setHasPlanning(subjectsData.length > 0);
 
             // Fetch Linked Course if exists
-            if (data.linkedCourseId) {
+            if (currentLinkedCourseId) {
               setLoadingLinkedCourse(true);
               try {
                 const [lCourse, lModules] = await Promise.all([
-                  courseService.getCourse(data.linkedCourseId),
-                  courseService.getModules(data.linkedCourseId)
+                  courseService.getCourse(currentLinkedCourseId),
+                  courseService.getModules(currentLinkedCourseId)
                 ]);
                 setLinkedCourse(lCourse);
                 setLinkedCourseModules(lModules);
@@ -125,13 +164,19 @@ export const StudentPresentialDetails: React.FC = () => {
             }
 
             // Adjust active tab if current one is hidden
+            const hModules = modulesData.length > 0;
+            const hSchedule = eventsData.length > 0;
+            const hPlanning = subjectsData.length > 0;
+            const hLive = liveEventsData.length > 0;
+            const hSimulated = !!currentLinkedSimulatedId;
+
             const availableIds = [
               ...(hModules ? ['TEACHING'] : []),
               ...(hSchedule ? ['SCHEDULE'] : []),
               ...(hPlanning ? ['PLANNING'] : []),
               ...(hLive ? ['LIVE'] : []),
               ...(hSimulated ? ['SIMULADOS'] : []),
-              ...(data.linkedCourseId ? ['LINKED_COURSE'] : [])
+              ...(currentLinkedCourseId ? ['LINKED_COURSE'] : [])
             ];
 
             if (availableIds.length > 0 && !availableIds.includes(activeTab)) {
@@ -151,10 +196,10 @@ export const StudentPresentialDetails: React.FC = () => {
 
   useEffect(() => {
     const fetchModules = async () => {
-      if (activeTab === 'TEACHING' && currentClass) {
+      if (activeTab === 'TEACHING' && teachingClassId) {
         setLoadingModules(true);
         try {
-          const data = await courseService.getModules(currentClass.id);
+          const data = await courseService.getModules(teachingClassId);
           setModules(data);
         } catch (error) {
           console.error("Error fetching modules:", error);
@@ -165,7 +210,7 @@ export const StudentPresentialDetails: React.FC = () => {
     };
 
     fetchModules();
-  }, [activeTab, currentClass]);
+  }, [activeTab, teachingClassId]);
 
   // Deep Linking: Switch to Teaching tab if module param is present, or Planning if tab param is present
   useEffect(() => {
@@ -212,7 +257,7 @@ export const StudentPresentialDetails: React.FC = () => {
 
   // Adapter to use CoursePlayer with Class data
   const fakeCourse: OnlineCourse = {
-    id: currentClass.id,
+    id: teachingClassId,
     title: currentClass.name,
     coverUrl: currentClass.coverImage,
     bannerUrlDesktop: currentClass.bannerUrlDesktop,

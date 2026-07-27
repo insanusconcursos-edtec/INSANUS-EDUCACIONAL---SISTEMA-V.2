@@ -8,12 +8,14 @@ import { ConfirmationModal } from '../../../../ui/ConfirmationModal';
 
 interface TeachingEnvironmentProps {
   classId: string;
+  masterClassId?: string;
 }
 
-export function TeachingEnvironment({ classId }: TeachingEnvironmentProps) {
+export function TeachingEnvironment({ classId, masterClassId }: TeachingEnvironmentProps) {
   // --- ESTADOS DE MÓDULOS ---
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isInherited, setIsInherited] = useState(false);
   
   const [isModuleModalOpen, setIsModuleModalOpen] = useState(false);
   const [editingModule, setEditingModule] = useState<CourseModule | null>(null);
@@ -26,9 +28,20 @@ export function TeachingEnvironment({ classId }: TeachingEnvironmentProps) {
   // Carregar Módulos
   const loadModules = async () => {
     setLoading(true);
+    setIsInherited(false);
     try {
       // Polimorfismo: Usamos classId como se fosse courseId
-      const data = await courseService.getModules(classId);
+      let data = await courseService.getModules(classId);
+      
+      // Lógica de Herança: Se a turma filha não tem módulos, tenta buscar da turma mãe
+      if (data.length === 0 && masterClassId) {
+        const masterData = await courseService.getModules(masterClassId);
+        if (masterData.length > 0) {
+          data = masterData;
+          setIsInherited(true);
+        }
+      }
+      
       setModules(data);
     } catch (error) {
       console.error("Erro ao carregar módulos da turma:", error);
@@ -39,7 +52,7 @@ export function TeachingEnvironment({ classId }: TeachingEnvironmentProps) {
 
   useEffect(() => {
     loadModules();
-  }, [classId]);
+  }, [classId, masterClassId]);
 
   // CRUD Módulos
   const handleSaveModule = async (data: Partial<CourseModule>) => {
@@ -90,7 +103,12 @@ export function TeachingEnvironment({ classId }: TeachingEnvironmentProps) {
       {/* Header com Título e Botão Novo Módulo */}
       <div className="flex items-center justify-between border-b border-gray-800 pb-4 shrink-0">
           <div>
-            <span className="text-red-500 font-bold text-xs uppercase tracking-wider">Turma Presencial</span>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-red-500 font-bold text-xs uppercase tracking-wider">Turma Presencial</span>
+              {isInherited && (
+                <span className="bg-blue-500/10 text-blue-400 text-[10px] font-black px-2 py-0.5 rounded border border-blue-500/20 uppercase">Herdado da Turma Mãe</span>
+              )}
+            </div>
             <h2 className="text-2xl font-black text-white uppercase">Ambiente de Ensino (Recursos Online)</h2>
           </div>
 
