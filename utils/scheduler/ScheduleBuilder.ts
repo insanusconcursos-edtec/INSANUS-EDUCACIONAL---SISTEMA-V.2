@@ -379,6 +379,7 @@ export const buildSchedule = (
             date: currentDate,
             startTime: slot.startTime,
             endTime: slot.endTime,
+            shift: slot.shift,
             subjectId: bestTopic.topic.subjectId,
             topicId: bestTopic.topic.id,
             moduleId: moduleItem.module.id,

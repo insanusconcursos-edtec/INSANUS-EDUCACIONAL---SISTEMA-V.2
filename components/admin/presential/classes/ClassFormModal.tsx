@@ -107,8 +107,9 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({ isOpen, onClose,
           alert('Informe o horário de início.');
           return false;
         }
-        if (!formData.daysOfWeek || formData.daysOfWeek.length === 0) {
-          alert('Selecione pelo menos um dia da semana.');
+        const hasRegularWeekends = formData.regularWeekendConfigs && formData.regularWeekendConfigs.some(config => config.shifts && config.shifts.length > 0);
+        if ((!formData.daysOfWeek || formData.daysOfWeek.length === 0) && !hasRegularWeekends) {
+          alert('Selecione pelo menos um dia da semana ou configure aulas regulares aos finais de semana.');
           return false;
         }
         if (!formData.startDate) {

@@ -508,7 +508,13 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({ classData, eve
                     return (
                       <div key={shiftName} className="mb-4">
                         {/* Divisor Visual para múltiplos turnos no mesmo dia */}
-                        {shiftIndex > 0 && <div className="border-t border-dashed border-zinc-700 my-3"></div>}
+                        {shiftIndex > 0 && (
+                          <div className="relative my-4 flex items-center">
+                            <div className="flex-grow border-t-2 border-zinc-700"></div>
+                            <span className="flex-shrink mx-2 text-[8px] font-extrabold text-zinc-500 uppercase tracking-wider">Novo Turno</span>
+                            <div className="flex-grow border-t-2 border-zinc-700"></div>
+                          </div>
+                        )}
                         
                         {/* Cabeçalho do Turno com o Número do Encontro */}
                         <div className="flex justify-between items-center mb-2">
@@ -719,14 +725,16 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({ classData, eve
                   })}
                   
                   {/* Add Manual Appointment Button */}
-                  {!hasEvents && (
-                    <button
-                      onClick={() => setSelectedDateForManual(cell.dateString)}
-                      className="w-full mt-2 flex items-center justify-center gap-1.5 py-2 bg-zinc-800/50 hover:bg-zinc-700/80 text-zinc-400 hover:text-white text-[10px] font-bold uppercase tracking-wider rounded border border-dashed border-zinc-700 transition-colors"
-                    >
-                      + Adicionar Agendamento
-                    </button>
-                  )}
+                  <button
+                    onClick={() => setSelectedDateForManual(cell.dateString)}
+                    className={`w-full mt-2 flex items-center justify-center gap-1.5 py-2 hover:bg-zinc-700/80 hover:text-white text-[10px] font-bold uppercase tracking-wider rounded border border-dashed transition-colors ${
+                      hasEvents 
+                        ? 'bg-zinc-800/20 text-zinc-500 border-zinc-800 hover:border-zinc-700' 
+                        : 'bg-zinc-800/50 text-zinc-400 border-zinc-700'
+                    }`}
+                  >
+                    + Adicionar Agendamento
+                  </button>
                 </div>
               </div>
             );

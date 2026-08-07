@@ -7,6 +7,7 @@ export interface TimeSlot {
   meetingNumber: number;
   slotIndex: number;
   isReserve: boolean;
+  shift?: string;
 }
 
 const addMinutes = (time: string, minutes: number): string => {
@@ -55,12 +56,12 @@ export const generateEmptySlots = (classData: Class, holidays: string[]): TimeSl
         continue;
     }
 
-    const meetingsToGenerate: { startTime: string; isReserve: boolean }[] = [];
+    const meetingsToGenerate: { startTime: string; isReserve: boolean; shift?: string }[] = [];
 
     if (!isWeekend) {
         // Weekday logic
         if (classData.daysOfWeek.includes(dayOfWeek)) {
-            meetingsToGenerate.push({ startTime: classData.startTime, isReserve: false });
+            meetingsToGenerate.push({ startTime: classData.startTime, isReserve: false, shift: classData.shift });
         }
     } else {
         // Weekend logic
@@ -70,7 +71,7 @@ export const generateEmptySlots = (classData: Class, holidays: string[]): TimeSl
         // 1. Regular Weekend Configs
         if (regularConfig && regularConfig.shifts.length > 0) {
              regularConfig.shifts.forEach(shift => {
-                meetingsToGenerate.push({ startTime: shift.startTime, isReserve: false });
+                meetingsToGenerate.push({ startTime: shift.startTime, isReserve: false, shift: shift.shift });
              });
         }
 
@@ -81,7 +82,7 @@ export const generateEmptySlots = (classData: Class, holidays: string[]): TimeSl
                 const isAlreadyRegular = regularConfig?.shifts.some(s => s.shift === shift.shift);
                 
                 if (!isAlreadyRegular) {
-                    meetingsToGenerate.push({ startTime: shift.startTime, isReserve: true });
+                    meetingsToGenerate.push({ startTime: shift.startTime, isReserve: true, shift: shift.shift });
                 }
             });
         }
@@ -113,6 +114,7 @@ export const generateEmptySlots = (classData: Class, holidays: string[]): TimeSl
                 meetingNumber: meetingsCount,
                 slotIndex: i + 1,
                 isReserve: meeting.isReserve,
+                shift: meeting.shift,
             });
 
             currentStartTime = endTime;
