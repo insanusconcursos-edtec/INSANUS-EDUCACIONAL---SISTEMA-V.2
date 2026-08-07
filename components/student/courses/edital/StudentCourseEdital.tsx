@@ -36,6 +36,19 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
   const { openSpacedReviewModal } = useSpacedReviewModal();
   // NOVA LÓGICA: Verifica se ESTE é o tópico exato que deve piscar
   const isFocused = String(topic.id) === String(focusTopicId);
+  const [isBlinking, setIsBlinking] = useState(false);
+
+  useEffect(() => {
+    if (isFocused) {
+      setIsBlinking(true);
+      const timer = setTimeout(() => {
+        setIsBlinking(false);
+      }, 10000); // Pisca por 10 segundos e depois para
+      return () => clearTimeout(timer);
+    } else {
+      setIsBlinking(false);
+    }
+  }, [isFocused]);
 
   // NOVA LÓGICA: Verifica se algum FILHO deste tópico é o foco (para abrir recursivamente)
   const hasFocusedChild = useMemo(() => {
@@ -348,18 +361,29 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
 
   return (
     <>
+      {isBlinking && (
+        <style dangerouslySetInnerHTML={{ __html: `
+          @keyframes highlight-blink {
+            0%, 100% { border-color: rgb(234, 179, 8); box-shadow: 0 0 20px rgba(234, 179, 8, 0.6); }
+            50% { border-color: transparent; box-shadow: none; }
+          }
+          .animate-highlight-blink {
+            animation: highlight-blink 1.2s ease-in-out infinite;
+          }
+        `}} />
+      )}
       <div 
         ref={topicRef}
         className={`bg-[#121418] border rounded-lg overflow-hidden transition-all duration-700
           ${isCompleted ? 'border-green-900/40' : 'border-gray-800'}
-          ${isFocused ? 'ring-2 ring-yellow-500 shadow-[0_0_20px_rgba(234,179,8,0.4)]' : ''}
+          ${isBlinking ? 'ring-2 ring-yellow-500 animate-highlight-blink' : ''}
         `}
       >
         
         {/* CABEÇALHO DO TÓPICO COM CHECKBOX */}
         <div 
           className={`flex flex-col p-3 transition-colors cursor-pointer select-none group
-             ${isFocused ? 'bg-yellow-900/10' : 'hover:bg-[#1a1d24]'}
+             ${isBlinking ? 'bg-yellow-900/10' : 'hover:bg-[#1a1d24]'}
           `} 
           onClick={() => setIsOpen(!isOpen)}
         >
@@ -729,7 +753,7 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
                 cards={studentContent.flashcards?.data || []} // Mapped from user's "initialData" intent to actual prop
                 onChange={handleSaveStudentFlashcards} 
                 onClose={() => setIsStudentFlashcardsOpen(false)} 
-                manualOnly={true}
+                manualOnly={false}
                 accentColor="#ec4899" // Added for consistency
             />
         </div>, document.body

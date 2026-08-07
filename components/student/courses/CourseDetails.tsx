@@ -261,7 +261,7 @@ export function CourseDetails({ course, onBack }: CourseDetailsProps) {
   }, [searchParams, modules]);
 
   // Handler para Navegação via Review
-  const handleReviewNow = (topicId: string) => {
+  const handleReviewNow = (disciplineId: string, topicId: string) => {
       setActiveTab('EDITAL');
       setFocusTopicId(topicId);
   };
@@ -447,7 +447,10 @@ export function CourseDetails({ course, onBack }: CourseDetailsProps) {
           {/* SISTEMA DE ABAS (NOVO) */}
           <div className="flex items-center gap-6 md:gap-8 border-b border-gray-800 mb-8 overflow-x-auto scrollbar-none whitespace-nowrap px-1">
             <button 
-                onClick={() => setActiveTab('MODULES')}
+                onClick={() => {
+                    setActiveTab('MODULES');
+                    setFocusTopicId(null);
+                }}
                 className={`flex items-center gap-2 pb-4 px-1 border-b-2 font-black text-[10px] md:text-xs uppercase tracking-widest transition-all shrink-0
                     ${activeTab === 'MODULES' ? 'border-[var(--plan-theme)] text-white' : 'border-transparent text-zinc-500 hover:text-zinc-300'}
                 `}
@@ -456,7 +459,10 @@ export function CourseDetails({ course, onBack }: CourseDetailsProps) {
                 Módulos do Curso
             </button>
             <button 
-                onClick={() => setActiveTab('EDITAL')}
+                onClick={() => {
+                    setActiveTab('EDITAL');
+                    setFocusTopicId(null);
+                }}
                 className={`flex items-center gap-2 pb-4 px-1 border-b-2 font-black text-[10px] md:text-xs uppercase tracking-widest transition-all shrink-0
                     ${activeTab === 'EDITAL' ? 'border-[var(--plan-theme)] text-white' : 'border-transparent text-zinc-500 hover:text-zinc-300'}
                 `}
@@ -464,10 +470,13 @@ export function CourseDetails({ course, onBack }: CourseDetailsProps) {
                 <ListTree size={16} className="md:w-[18px] md:h-[18px]" />
                 Edital Verticalizado
             </button>
-
+ 
             {courseLiveEvents.length > 0 && (
                 <button 
-                    onClick={() => setActiveTab('LIVE')}
+                    onClick={() => {
+                        setActiveTab('LIVE');
+                        setFocusTopicId(null);
+                    }}
                     className={`flex items-center gap-2 pb-4 px-1 border-b-2 font-black text-[10px] md:text-xs uppercase tracking-widest transition-all shrink-0
                         ${activeTab === 'LIVE' ? 'border-[var(--plan-theme)] text-white' : 'border-transparent text-zinc-500 hover:text-zinc-300'}
                     `}
@@ -476,10 +485,13 @@ export function CourseDetails({ course, onBack }: CourseDetailsProps) {
                     Eventos ao Vivo
                 </button>
             )}
-
+ 
             {course.linkedPresentialId && (
               <button 
-                  onClick={() => setActiveTab('PRESENTIAL')}
+                  onClick={() => {
+                      setActiveTab('PRESENTIAL');
+                      setFocusTopicId(null);
+                  }}
                   className={`flex items-center gap-2 pb-4 px-1 border-b-2 font-black text-[10px] md:text-xs uppercase tracking-widest transition-all shrink-0
                       ${activeTab === 'PRESENTIAL' ? 'border-[var(--plan-theme)] text-white' : 'border-transparent text-zinc-500 hover:text-zinc-300'}
                   `}

@@ -5,7 +5,7 @@ console.log(">>>> [VERSION-CHECK] SERVER VERSION 2.0 - RESTART SUCCESSFUL <<<<")
 console.log(">>>> [REMIX-BOOT] Iniciando checkout seguro <<<<");
 
 import { fetchPandaVideoTranscription } from './src/backend/services/pandaVideoService.js';
-import { generateStudyMaterial } from './src/backend/services/geminiService.js';
+import { generateStudyMaterial, generateAIFlashcards } from './src/backend/services/geminiService.js';
 import { getAdminConfig } from './src/backend/services/firebaseAdmin.js';
 import { provisionExternalPurchase, revokePurchase } from './src/backend/services/provisioningService.js';
 import { createPagarmeOrder, handlePagarmeWebhook, getPagarmeOrderStatus, requestPagarmeTransfer, getPagarmeRecipientBalance, getPagarmeRecipients, MASTER_RECIPIENT_ID } from './src/backend/services/pagarmeService.js';
@@ -285,6 +285,33 @@ async function setupVite(app: any) {
 
     } catch (error) {
       console.error("Erro na rota de geração de material:", error);
+      return res.status(500).json({ 
+        success: false, 
+        error: error instanceof Error ? error.message : "Erro interno no servidor." 
+      });
+    }
+  });
+
+  // Rota de API: /api/generate-flashcards
+  app.post('/api/generate-flashcards', async (req, res) => {
+    try {
+      const { files, prompt, quantity } = req.body;
+
+      if (!files || !Array.isArray(files) || files.length === 0) {
+        return res.status(400).json({ success: false, error: 'Arquivos PDF de referência são obrigatórios.' });
+      }
+
+      console.log(`[API Flashcards] Gerando flashcards para ${files.length} arquivos. Prompt: "${prompt || ''}", Qtde: ${quantity || 'Automático'}`);
+
+      const cards = await generateAIFlashcards(files, prompt, quantity);
+
+      return res.status(200).json({ 
+        success: true, 
+        cards 
+      });
+
+    } catch (error) {
+      console.error("Erro na rota de geração de flashcards:", error);
       return res.status(500).json({ 
         success: false, 
         error: error instanceof Error ? error.message : "Erro interno no servidor." 

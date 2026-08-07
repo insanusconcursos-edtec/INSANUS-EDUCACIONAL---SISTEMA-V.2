@@ -18,10 +18,22 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { 
   Save, Plus, Trash2, GripVertical, 
-  Repeat, Sparkles, Layers, ChevronUp, ChevronDown, AlertTriangle, Play 
+  Repeat, Sparkles, Layers, ChevronUp, ChevronDown, AlertTriangle, Play,
+  Upload, FileText, X, Loader2, CheckCircle2
 } from 'lucide-react';
 import { Flashcard } from '../../../../services/metaService';
 import FlashcardPlayer from './FlashcardPlayer';
+import toast from 'react-hot-toast';
+
+// Helper to convert a File to base64
+const fileToBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = error => reject(error);
+  });
+};
 
 // --- SUB-COMPONENTE: CARD ORDENÁVEL ---
 
@@ -199,6 +211,116 @@ const FlashcardFullscreenEditor: React.FC<FlashcardFullscreenEditorProps> = ({
 
   // Estado para Preview Player
   const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+
+  // Estado para Gerador de IA
+  const [isAIGeneratorOpen, setIsAIGeneratorOpen] = useState(false);
+  const [aiFiles, setAiFiles] = useState<File[]>([]);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiQuantity, setAiQuantity] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [aiMergeMode, setAiMergeMode] = useState<'append' | 'replace'>('append');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    if (e.dataTransfer.files) {
+      const filesArray = Array.from(e.dataTransfer.files).filter(file => file.type === 'application/pdf');
+      if (filesArray.length === 0) {
+        toast.error("Por favor, envie apenas arquivos em formato PDF.");
+        return;
+      }
+      setAiFiles(prev => [...prev, ...filesArray]);
+    }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const filesArray = Array.from(e.target.files).filter(file => file.type === 'application/pdf');
+      if (filesArray.length === 0) {
+        toast.error("Por favor, envie apenas arquivos em formato PDF.");
+        return;
+      }
+      setAiFiles(prev => [...prev, ...filesArray]);
+    }
+  };
+
+  const removeAiFile = (index: number) => {
+    setAiFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleGenerateAI = async () => {
+    if (aiFiles.length === 0) {
+      toast.error("Por favor, adicione pelo menos um arquivo PDF.");
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const filesBase64 = await Promise.all(
+        aiFiles.map(async (file) => {
+          const base64 = await fileToBase64(file);
+          return {
+            name: file.name,
+            type: file.type || "application/pdf",
+            base64: base64
+          };
+        })
+      );
+
+      const response = await fetch('/api/generate-flashcards', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          files: filesBase64,
+          prompt: aiPrompt,
+          quantity: aiQuantity ? parseInt(aiQuantity) : undefined
+        })
+      });
+
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Erro ao gerar flashcards via IA");
+      }
+
+      const generatedCards: Flashcard[] = result.cards.map((card: any, idx: number) => ({
+        id: `ai-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 9)}`,
+        front: card.front || '',
+        back: card.back || ''
+      }));
+
+      if (aiMergeMode === 'replace') {
+        setLocalCards(generatedCards);
+      } else {
+        setLocalCards(prev => [...prev, ...generatedCards]);
+      }
+
+      toast.success(`${generatedCards.length} flashcards gerados com sucesso!`);
+      setIsAIGeneratorOpen(false);
+      // Resetar campos
+      setAiFiles([]);
+      setAiPrompt('');
+      setAiQuantity('');
+    } catch (error: any) {
+      console.error(error);
+      toast.error(error.message || "Falha ao gerar flashcards via IA");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   // Refs para Scroll
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -408,8 +530,8 @@ const FlashcardFullscreenEditor: React.FC<FlashcardFullscreenEditorProps> = ({
             </div>
         </div>
 
-        {/* FLOATING ACTION BUTTON */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20">
+        {/* FLOATING ACTION BUTTONS */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-4">
             <button 
                 type="button"
                 onClick={(e) => {
@@ -417,15 +539,214 @@ const FlashcardFullscreenEditor: React.FC<FlashcardFullscreenEditorProps> = ({
                     e.stopPropagation(); 
                     handleAddCard();
                 }}
-                className="flex items-center gap-2 px-6 py-3 text-white rounded-full transition-all text-xs font-black uppercase tracking-widest hover:scale-110 active:scale-95 border border-white/20"
+                className="flex items-center gap-2 px-6 py-3 text-white rounded-full transition-all text-xs font-black uppercase tracking-widest hover:scale-110 active:scale-95 border border-white/10"
                 style={{ 
-                    backgroundColor: accentColor,
-                    boxShadow: `0 0 20px ${accentColor}66` // Glow effect
+                    backgroundColor: '#18181b', 
+                    borderColor: `${accentColor}40`,
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.5)'
                 }}
             >
-                <Plus size={16} /> Adicionar Card Manual
+                <Plus size={16} style={{ color: accentColor }} /> Adicionar Card Manual
             </button>
+
+            {!manualOnly && (
+              <button 
+                  type="button"
+                  onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation(); 
+                      setIsAIGeneratorOpen(true);
+                  }}
+                  className="flex items-center gap-2 px-6 py-3 text-white rounded-full transition-all text-xs font-black uppercase tracking-widest hover:scale-110 active:scale-95 border border-white/20"
+                  style={{ 
+                      backgroundColor: accentColor,
+                      boxShadow: `0 0 20px ${accentColor}66` 
+                  }}
+              >
+                  <Sparkles size={16} /> Gerar com IA
+              </button>
+            )}
         </div>
+
+        {/* MODAL DE GERAÇÃO COM IA (Z-[160]) */}
+        {isAIGeneratorOpen && (
+            <div 
+                className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+                onClick={() => { if (!isGenerating) setIsAIGeneratorOpen(false); }}
+            >
+                <div 
+                    className="w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl p-6 flex flex-col gap-5 max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95 duration-200"
+                    onClick={e => e.stopPropagation()}
+                >
+                    <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                        <div className="flex items-center gap-2">
+                            <Sparkles className="text-pink-500 animate-pulse" size={20} />
+                            <h3 className="text-lg font-black text-white uppercase tracking-tighter">Gerar Flashcards com IA</h3>
+                        </div>
+                        <button 
+                            onClick={() => { if (!isGenerating) setIsAIGeneratorOpen(false); }}
+                            className="p-1 hover:bg-zinc-900 rounded-lg text-zinc-500 hover:text-white transition-colors"
+                            disabled={isGenerating}
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+
+                    {/* DRAG AND DROP ZONE */}
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-1.5">
+                            <Upload size={12} />
+                            Base Teórica de Referência (.PDF)
+                        </label>
+                        <div 
+                            onDragOver={handleDragOver}
+                            onDragLeave={handleDragLeave}
+                            onDrop={handleDrop}
+                            onClick={() => { if (!isGenerating) fileInputRef.current?.click(); }}
+                            className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 ${
+                                isDraggingFile 
+                                    ? 'border-pink-500 bg-pink-500/5' 
+                                    : 'border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/40 bg-zinc-900/10'
+                            } ${isGenerating ? 'pointer-events-none opacity-50' : ''}`}
+                        >
+                            <input 
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".pdf"
+                                multiple
+                                onChange={handleFileSelect}
+                                className="hidden"
+                            />
+                            <div className="p-3 rounded-full bg-zinc-900 text-zinc-400">
+                                <Upload size={24} />
+                            </div>
+                            <div>
+                                <p className="text-xs font-bold text-white uppercase tracking-tight">Arraste e solte seus PDFs aqui</p>
+                                <p className="text-[10px] text-zinc-500 uppercase font-medium mt-1">ou clique para selecionar do computador</p>
+                            </div>
+                        </div>
+
+                        {/* LIST OF SELECTED FILES */}
+                        {aiFiles.length > 0 && (
+                            <div className="space-y-1.5 max-h-[120px] overflow-y-auto custom-scrollbar mt-3">
+                                {aiFiles.map((file, idx) => (
+                                    <div key={idx} className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs">
+                                        <div className="flex items-center gap-2 text-zinc-300 truncate">
+                                            <FileText size={14} className="text-pink-500 shrink-0" />
+                                            <span className="font-bold truncate max-w-[280px]">{file.name}</span>
+                                            <span className="text-[10px] text-zinc-600 font-medium shrink-0">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
+                                        </div>
+                                        <button 
+                                            onClick={() => removeAiFile(idx)}
+                                            className="p-1 hover:bg-zinc-800 text-zinc-500 hover:text-red-500 rounded transition-colors shrink-0"
+                                            disabled={isGenerating}
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* PROMPT DE ORIENTAÇÃO */}
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-1.5">
+                            Instruções / Prompt de Orientação
+                        </label>
+                        <textarea 
+                            value={aiPrompt}
+                            onChange={e => setAiPrompt(e.target.value)}
+                            placeholder="Ex: Foco apenas nas definições de crimes e nas penas do art. 50 ao 80. Evite criar cards sobre a parte introdutória."
+                            rows={3}
+                            disabled={isGenerating}
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-pink-500 focus:ring-1 focus:ring-pink-500/20 resize-none"
+                        />
+                    </div>
+
+                    {/* QUANTITY & MERGE MODE IN SIDE-BY-SIDE GRID */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                                Quantidade de Flashcards
+                            </label>
+                            <input 
+                                type="number"
+                                min={1}
+                                max={50}
+                                value={aiQuantity}
+                                onChange={e => setAiQuantity(e.target.value)}
+                                placeholder="Automático (IA decide)"
+                                disabled={isGenerating}
+                                className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-pink-500"
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                                Integração com os Atuais
+                            </label>
+                            <div className="grid grid-cols-2 gap-2 bg-zinc-900 p-1 border border-zinc-800 rounded-xl">
+                                <button 
+                                    type="button"
+                                    onClick={() => setAiMergeMode('append')}
+                                    disabled={isGenerating}
+                                    className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-tight transition-all ${
+                                        aiMergeMode === 'append' 
+                                            ? 'bg-pink-500 text-white shadow-lg' 
+                                            : 'text-zinc-500 hover:text-white'
+                                    }`}
+                                >
+                                    Adicionar
+                                </button>
+                                <button 
+                                    type="button"
+                                    onClick={() => setAiMergeMode('replace')}
+                                    disabled={isGenerating}
+                                    className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-tight transition-all ${
+                                        aiMergeMode === 'replace' 
+                                            ? 'bg-pink-500 text-white shadow-lg' 
+                                            : 'text-zinc-500 hover:text-white'
+                                    }`}
+                                >
+                                    Substituir
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ACTION BUTTONS */}
+                    <div className="flex gap-3 border-t border-zinc-800 pt-4 mt-2">
+                        <button 
+                            type="button" 
+                            onClick={() => { if (!isGenerating) setIsAIGeneratorOpen(false); }}
+                            className="flex-1 py-3 text-xs font-bold uppercase tracking-widest text-zinc-500 hover:text-white transition-colors"
+                            disabled={isGenerating}
+                        >
+                            Cancelar
+                        </button>
+                        <button 
+                            type="button"
+                            onClick={handleGenerateAI}
+                            disabled={isGenerating || aiFiles.length === 0}
+                            className="flex-1 py-3 bg-pink-600 hover:bg-pink-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-pink-900/20 flex items-center justify-center gap-2"
+                        >
+                            {isGenerating ? (
+                                <>
+                                    <Loader2 size={14} className="animate-spin" />
+                                    Gerando Flashcards...
+                                </>
+                            ) : (
+                                <>
+                                    <Sparkles size={14} />
+                                    Gerar com IA
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
 
         {/* MODAL DE CONFIRMAÇÃO INTERNO (Z-150) */}
         {deleteId && (
