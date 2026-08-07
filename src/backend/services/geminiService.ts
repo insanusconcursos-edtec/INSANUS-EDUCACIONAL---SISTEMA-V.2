@@ -165,3 +165,100 @@ ${quantityInstruction}
   }
 }
 
+/**
+ * Gera um Mapa Mental estruturado a partir de múltiplos arquivos PDF e orientação via IA usando Gemini.
+ */
+export async function generateAIMindMap(
+  files: { name: string; type: string; base64: string }[],
+  userPrompt?: string
+): Promise<any[]> {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.MINHA_CHAVE_GEMINI;
+
+  if (!apiKey) {
+    throw new Error("Chave do Gemini (GEMINI_API_KEY ou MINHA_CHAVE_GEMINI) não configurada.");
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  // Preparar os arquivos base64 como Part para o Gemini SDK
+  const fileParts = files.map(file => {
+    const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
+    return {
+      inlineData: {
+        data: base64Data,
+        mimeType: file.type || "application/pdf"
+      }
+    };
+  });
+
+  const systemInstruction = `
+Você é um sistema especialista em criar Mapas Mentais de alto rendimento para concursos públicos e exames, estruturados no estilo NotebookLM, extremamente detalhados, profundos e exaustivos.
+Sua tarefa é analisar minuciosamente os documentos fornecidos e criar uma estrutura hierárquica e rica contendo todas as ideias principais, tópicos, subtópicos e detalhes importantes do conteúdo.
+
+FORMATO DE RESPOSTA OBRIGATÓRIO:
+Sua resposta DEVE ser estritamente um array JSON de objetos que obedece ao seguinte formato de nós:
+[
+  { "id": "1", "label": "TÓPICO CENTRAL DO MAPA", "type": "root", "x": 0, "y": 0 },
+  { "id": "2", "parentId": "1", "label": "Tópico Principal A", "type": "child", "x": 0, "y": 0 },
+  { "id": "3", "parentId": "2", "label": "Subtópico de A", "type": "child", "x": 0, "y": 0 },
+  { "id": "4", "parentId": "1", "label": "Tópico Principal B", "type": "child", "x": 0, "y": 0 }
+]
+
+REGRAS DE ESTRUTURAÇÃO DO MAPA MENTAL:
+1. Deve haver exatamente 1 nó raiz (type: "root") que representa o assunto central do material. Ele não possui "parentId".
+2. Todos os outros nós devem ter type: "child" e possuir a propriedade "parentId" apontando para o id do seu nó pai correspondente.
+3. Use IDs lógicos simples (ex: "1", "2", "3", "4") para as relações de parentesco. O código do servidor cuidará de mapeá-los para UUIDs seguros.
+4. CRIE UM MAPA MENTAL EXTREMAMENTE DETALHADO, PROFUNDO E COMPLETO:
+   - Identifique de 5 a 8 ramos principais (tópicos de nível 1).
+   - Para cada ramo principal, crie de 3 a 5 subramos (nível 2).
+   - Para cada subramo de nível 2, crie de 2 a 4 subramos de nível 3 para detalhar exceções importantes, regras jurídicas, artigos de lei específicos, conceitos doutrinários, prazos, exemplos práticos ou entendimentos jurisprudenciais.
+   - Se necessário para cobrir o assunto perfeitamente, crie um nível 4 (nível máximo de profundidade) para detalhar ainda mais os pontos mais críticos e cobrados em concursos públicos.
+   - O objetivo é exaustividade de conteúdo, cobrindo o assunto em profundidade para que sirva como um roteiro de revisão completo e definitivo, sem deixar de fora detalhes importantes.
+5. Os textos dos labels devem ser ricos, explicativos e conter termos técnicos precisos. Embora devam ser objetivos, use até 12-15 palavras se necessário para enunciar um conceito completo, citar um artigo de lei relevante, regras fundamentais ou uma exceção crítica com clareza. Evite resumos de uma única palavra que fiquem genéricos demais.
+6. Não adicione markdown, blocos de código markdown ou texto explicativo fora do array JSON. Retorne apenas o array JSON puro pronto para parse.
+  `;
+
+  let prompt = `
+Analise o(s) documento(s) anexo(s) e gere uma estrutura lógica de mapa mental para estudo, baseando-se no conteúdo e nas instruções a seguir:
+
+INSTRUÇÕES DO USUÁRIO:
+${userPrompt || "Nenhuma instrução específica fornecida. Organize o conteúdo de forma lógica, cobrindo os conceitos essenciais do PDF de forma equilibrada."}
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: {
+        parts: [
+          { text: prompt },
+          ...fileParts
+        ]
+      },
+      config: {
+        systemInstruction: systemInstruction,
+        responseMimeType: "application/json",
+        temperature: 0.3,
+      }
+    });
+
+    if (!response.text) {
+      throw new Error("O modelo não retornou nenhum conteúdo.");
+    }
+
+    let nodes = JSON.parse(response.text.trim());
+    if (!Array.isArray(nodes)) {
+      if (typeof nodes === 'object' && nodes !== null && Array.isArray((nodes as any).nodes)) {
+        nodes = (nodes as any).nodes;
+      } else {
+        throw new Error("Formato inválido de nós retornado pela IA.");
+      }
+    }
+
+    return nodes;
+  } catch (error) {
+    console.error("Erro na geração do mapa mental com Gemini:", error);
+    throw error;
+  }
+}
+
+

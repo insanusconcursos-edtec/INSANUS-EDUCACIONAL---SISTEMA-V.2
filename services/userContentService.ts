@@ -35,12 +35,18 @@ export const getUserContent = async (userId: string, planId: string, metaId: str
   const q = query(
     getUserContentRef(userId, planId),
     where('metaId', '==', metaId),
-    where('type', '==', type),
-    orderBy('createdAt', 'desc')
+    where('type', '==', type)
   );
 
   const snapshot = await getDocs(q);
-  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserContentItem));
+  const items = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserContentItem));
+  
+  // Sort in memory (descending by createdAt) to avoid requiring a composite index
+  return items.sort((a, b) => {
+    const valA = a.createdAt?.seconds || (a.createdAt instanceof Date ? a.createdAt.getTime() / 1000 : 0);
+    const valB = b.createdAt?.seconds || (b.createdAt instanceof Date ? b.createdAt.getTime() / 1000 : 0);
+    return valB - valA;
+  });
 };
 
 /**

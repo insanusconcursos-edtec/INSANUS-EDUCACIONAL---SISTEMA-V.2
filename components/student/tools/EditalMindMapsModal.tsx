@@ -170,6 +170,36 @@ export const EditalMindMapsModal: React.FC<EditalMindMapsModalProps> = ({
     }
   };
 
+  const handleRestartMindMap = async () => {
+    if (!currentUser || !selectedItem) return;
+    setIsLoading(true);
+    try {
+      // Delete old document from database
+      await deleteUserContent(currentUser.uid, planId, selectedItem.id);
+
+      // Immediately create a new blank mind map document
+      await createUserContent(currentUser.uid, planId, editalNodeId, 'MAP', selectedItem.title);
+
+      // Fetch items again
+      const data = await getUserContent(currentUser.uid, planId, editalNodeId, 'MAP');
+      setItems(data);
+
+      // Select the newly created mind map
+      if (data.length > 0) {
+        setSelectedItem(data[0]);
+      } else {
+        setSelectedItem(null);
+        setEditorMode('NONE');
+      }
+      toast.success("Mapa mental reiniciado com sucesso!");
+    } catch (error) {
+      console.error("Erro ao reiniciar o mapa mental:", error);
+      toast.error("Erro ao reiniciar o mapa mental.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const getInitialMapData = (title: string): MindMapNode[] => {
     return [{
       id: crypto.randomUUID(),
@@ -321,6 +351,7 @@ export const EditalMindMapsModal: React.FC<EditalMindMapsModalProps> = ({
                     onChange={handleSaveData}
                     onClose={() => setEditorMode('NONE')}
                     readOnly={false}
+                    onRestart={handleRestartMindMap}
                 />
              </div>
           ) : editorMode === 'VIEW' && selectedItem ? (

@@ -5,7 +5,7 @@ console.log(">>>> [VERSION-CHECK] SERVER VERSION 2.0 - RESTART SUCCESSFUL <<<<")
 console.log(">>>> [REMIX-BOOT] Iniciando checkout seguro <<<<");
 
 import { fetchPandaVideoTranscription } from './src/backend/services/pandaVideoService.js';
-import { generateStudyMaterial, generateAIFlashcards } from './src/backend/services/geminiService.js';
+import { generateStudyMaterial, generateAIFlashcards, generateAIMindMap } from './src/backend/services/geminiService.js';
 import { getAdminConfig } from './src/backend/services/firebaseAdmin.js';
 import { provisionExternalPurchase, revokePurchase } from './src/backend/services/provisioningService.js';
 import { createPagarmeOrder, handlePagarmeWebhook, getPagarmeOrderStatus, requestPagarmeTransfer, getPagarmeRecipientBalance, getPagarmeRecipients, MASTER_RECIPIENT_ID } from './src/backend/services/pagarmeService.js';
@@ -312,6 +312,67 @@ async function setupVite(app: any) {
 
     } catch (error) {
       console.error("Erro na rota de geração de flashcards:", error);
+      return res.status(500).json({ 
+        success: false, 
+        error: error instanceof Error ? error.message : "Erro interno no servidor." 
+      });
+    }
+  });
+
+  // Rota de API: /api/generate-mindmap
+  app.post('/api/generate-mindmap', async (req, res) => {
+    try {
+      const { files, prompt } = req.body;
+
+      if (!files || !Array.isArray(files) || files.length === 0) {
+        return res.status(400).json({ success: false, error: 'Arquivos PDF de referência são obrigatórios.' });
+      }
+
+      console.log(`[API Mapas Mentais] Gerando mapa mental para ${files.length} arquivos. Prompt: "${prompt || ''}"`);
+
+      const rawNodes = await generateAIMindMap(files, prompt);
+
+      if (!Array.isArray(rawNodes) || rawNodes.length === 0) {
+        throw new Error("A IA não retornou uma estrutura de nós válida.");
+      }
+
+      // Mapeamento de IDs lógicos para UUIDs para evitar conflito/colisões no Firestore
+      const idMap = new Map<string, string>();
+      const crypto = await import('crypto');
+
+      rawNodes.forEach((node: any) => {
+        if (node && node.id) {
+          const newId = crypto.randomUUID();
+          idMap.set(String(node.id), newId);
+        }
+      });
+
+      const cleanNodes = rawNodes.map((node: any) => {
+        const strId = String(node.id);
+        const newId = idMap.get(strId) || crypto.randomUUID();
+        const strParentId = node.parentId ? String(node.parentId) : undefined;
+        const newParentId = strParentId ? (idMap.get(strParentId) || strParentId) : undefined;
+
+        return {
+          id: newId,
+          label: node.label || 'Sem título',
+          parentId: newParentId,
+          type: node.type || (newParentId ? 'child' : 'root'),
+          x: Number(node.x) || 0,
+          y: Number(node.y) || 0,
+          color: node.color || "",
+          collapsed: false,
+          notes: []
+        };
+      });
+
+      return res.status(200).json({ 
+        success: true, 
+        nodes: cleanNodes
+      });
+
+    } catch (error) {
+      console.error("Erro na rota de geração de mapas mentais:", error);
       return res.status(500).json({ 
         success: false, 
         error: error instanceof Error ? error.message : "Erro interno no servidor." 

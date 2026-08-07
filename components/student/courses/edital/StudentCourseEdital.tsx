@@ -9,7 +9,7 @@ import {
 import { useAuth } from '../../../../contexts/AuthContext';
 import { useSpacedReviewModal } from '../../../../contexts/SpacedReviewModalContext';
 import { courseService } from '../../../../services/courseService';
-import { getUserContent, createUserContent, updateUserContent } from '../../../../services/userContentService';
+import { getUserContent, createUserContent, updateUserContent, deleteUserContent } from '../../../../services/userContentService';
 import { openWatermarkedPdf } from '../../../../utils/pdfSecurityService';
 import { ConfirmationModal } from '../../../../components/ui/ConfirmationModal';
 import MindMapFullscreen from '../../../../components/admin/metas/tools/mindmap/MindMapFullscreen';
@@ -113,7 +113,7 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
 
   // Carregar conteúdo do aluno
   useEffect(() => {
-      if (isOpen && user) {
+      if (user) {
           const fetchStudentContent = async () => {
               try {
                   const mapData = await getUserContent(user.uid, courseId, topic.id, 'MAP');
@@ -128,7 +128,7 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
           };
           fetchStudentContent();
       }
-  }, [isOpen, user, topic.id, courseId]);
+  }, [user, topic.id, courseId]);
 
   // Carregar revisões do tópico (Se concluído)
   const fetchReviews = async () => {
@@ -215,6 +215,16 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
               }
           } catch (error) { 
               console.error(error);
+              try {
+                  const mapData = await getUserContent(user!.uid, courseId, topic.id, 'MAP');
+                  if (mapData.length > 0) {
+                      setStudentContent((prev: any) => ({ ...prev, mindmap: mapData[0] }));
+                      setIsStudentMindMapOpen(true);
+                      return;
+                  }
+              } catch (fallbackError) {
+                  console.error("Erro no fallback de recuperação de mapa mental:", fallbackError);
+              }
               alert("Erro ao criar mapa mental."); 
           } finally { 
               setIsProcessingStudent(false); 
@@ -240,6 +250,16 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
               }
           } catch (error) { 
               console.error(error);
+              try {
+                  const cardsData = await getUserContent(user!.uid, courseId, topic.id, 'FLASHCARD');
+                  if (cardsData.length > 0) {
+                      setStudentContent((prev: any) => ({ ...prev, flashcards: cardsData[0] }));
+                      setIsStudentFlashcardsOpen(true);
+                      return;
+                  }
+              } catch (fallbackError) {
+                  console.error("Erro no fallback de recuperação de flashcards:", fallbackError);
+              }
               alert("Erro ao criar flashcards."); 
           } finally { 
               setIsProcessingStudent(false); 
@@ -251,6 +271,33 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
       if (studentContent.mindmap?.id && user) {
           await updateUserContent(user.uid, courseId, studentContent.mindmap.id, { data });
           setStudentContent((prev: any) => ({ ...prev, mindmap: { ...prev.mindmap, data } }));
+      }
+  };
+
+  const handleRestartStudentMindMap = async () => {
+      if (studentContent.mindmap?.id && user) {
+          setIsProcessingStudent(true);
+          try {
+              // Delete the old mind map document from Firestore
+              await deleteUserContent(user.uid, courseId, studentContent.mindmap.id);
+              
+              // Immediately create a new blank mind map document
+              await createUserContent(user.uid, courseId, topic.id, 'MAP', topic.name || 'Meu Mapa');
+              
+              // Fetch the new blank mind map document to get the new id
+              const mapData = await getUserContent(user.uid, courseId, topic.id, 'MAP');
+              if (mapData.length > 0) {
+                  setStudentContent((prev: any) => ({ ...prev, mindmap: mapData[0] }));
+              } else {
+                  setStudentContent((prev: any) => ({ ...prev, mindmap: null }));
+              }
+              toast.success("Mapa mental reiniciado com sucesso!");
+          } catch (error) {
+              console.error("Erro ao reiniciar o mapa mental:", error);
+              toast.error("Erro ao reiniciar o mapa mental.");
+          } finally {
+              setIsProcessingStudent(false);
+          }
       }
   };
 
@@ -726,6 +773,7 @@ function StudentTopicAccordion({ topic, courseId, planId, disciplineId, discipli
                 onChange={mapMode === 'TEACHER' ? () => {} : handleSaveStudentMindMap} 
                 onClose={() => setIsStudentMindMapOpen(false)} 
                 readOnly={mapMode === 'TEACHER'}
+                onRestart={handleRestartStudentMindMap}
             />
         </div>, document.body
       )}
