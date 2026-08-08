@@ -6,7 +6,7 @@ import { classScheduleService } from '../../../services/classScheduleService';
 import { curriculumService } from '../../../services/curriculumService';
 import { Class } from '../../../types/class';
 import { OnlineCourse, CourseModule } from '../../../types/course';
-import { ArrowLeft, Calendar, GraduationCap, BookOpen, ChevronDown, Radio, Video, Clock, Play, FileText } from 'lucide-react';
+import { ArrowLeft, Calendar, GraduationCap, BookOpen, ChevronDown, Radio, Video, Clock, Play, FileText, ListTree } from 'lucide-react';
 import { StudentClassSchedule } from '../../../components/student/presential/StudentClassSchedule';
 import { StudentModuleCard } from '../../../components/student/courses/StudentModuleCard';
 import { CoursePlayer } from '../../../components/student/courses/player/CoursePlayer';
@@ -16,6 +16,8 @@ import { liveEventService } from '../../../services/liveEventService';
 import { LiveEvent } from '../../../types/liveEvent';
 import { LinkedSimulatedView } from '../../../components/student/simulados/LinkedSimulatedView';
 import { useStudyContext } from '../../../contexts/StudyContext';
+import { useAuth } from '../../../contexts/AuthContext';
+import { StudentCourseEdital } from '../../../components/student/courses/edital/StudentCourseEdital';
 
 export const StudentPresentialDetails: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -24,14 +26,19 @@ export const StudentPresentialDetails: React.FC = () => {
   const { setCurrentProduct } = useStudyContext();
   const moduleIdParam = searchParams.get('module');
   
+  const { currentUser } = useAuth();
   const [currentClass, setCurrentClass] = useState<Class | null>(null);
-  const [activeTab, setActiveTab] = useState<'TEACHING' | 'SCHEDULE' | 'PLANNING' | 'LIVE' | 'SIMULADOS' | 'LINKED_COURSE'>('TEACHING');
+  const [activeTab, setActiveTab] = useState<
+    'TEACHING' | 'SCHEDULE' | 'PLANNING' | 'LIVE' | 'SIMULADOS' | 
+    'LINKED_COURSE' | 'LINKED_COURSE_MODULES' | 'LINKED_COURSE_EDITAL' | 'LINKED_COURSE_LIVE'
+  >('TEACHING');
   const [loading, setLoading] = useState(true);
   const [classLiveEvents, setClassLiveEvents] = useState<LiveEvent[]>([]);
   
   // Linked Course State
   const [linkedCourse, setLinkedCourse] = useState<OnlineCourse | null>(null);
   const [linkedCourseModules, setLinkedCourseModules] = useState<CourseModule[]>([]);
+  const [linkedCourseLiveEvents, setLinkedCourseLiveEvents] = useState<LiveEvent[]>([]);
   const [loadingLinkedCourse, setLoadingLinkedCourse] = useState(false);
   const [selectedLinkedModule, setSelectedLinkedModule] = useState<CourseModule | null>(null);
 
@@ -60,14 +67,55 @@ export const StudentPresentialDetails: React.FC = () => {
   const [loadingModules, setLoadingModules] = useState(false);
   const [teachingClassId, setTeachingClassId] = useState<string>(classId || '');
 
-  const tabs = React.useMemo(() => [
-    { id: 'TEACHING', label: 'ÁREA DE ENSINO', icon: GraduationCap, show: hasModules },
-    { id: 'SCHEDULE', label: 'CRONOGRAMA', icon: Calendar, show: hasSchedule },
-    { id: 'PLANNING', label: 'PLANEJAMENTO PEDAGÓGICO', icon: BookOpen, show: hasPlanning },
-    { id: 'LIVE', label: '🔴 EVENTOS AO VIVO', icon: Radio, show: classLiveEvents.length > 0 },
-    { id: 'SIMULADOS', label: 'SIMULADOS', icon: FileText, show: !!currentClass?.linkedSimulatedId },
-    { id: 'LINKED_COURSE', label: (currentClass?.linkedCourseTabLabel || 'CURSO ONLINE').toUpperCase(), icon: Video, show: !!currentClass?.linkedCourseId },
-  ].filter(tab => tab.show), [hasModules, hasSchedule, hasPlanning, classLiveEvents, currentClass]);
+  const tabs = React.useMemo(() => {
+    const list = [
+      { id: 'TEACHING', label: 'ÁREA DE ENSINO', icon: GraduationCap, show: hasModules },
+      { id: 'SCHEDULE', label: 'CRONOGRAMA', icon: Calendar, show: hasSchedule },
+      { id: 'PLANNING', label: 'PLANEJAMENTO PEDAGÓGICO', icon: BookOpen, show: hasPlanning },
+      { id: 'LIVE', label: '🔴 EVENTOS AO VIVO', icon: Radio, show: classLiveEvents.length > 0 },
+      { id: 'SIMULADOS', label: 'SIMULADOS', icon: FileText, show: !!currentClass?.linkedSimulatedId },
+    ];
+
+    if (currentClass?.linkedCourseId) {
+      const sharedTabs = currentClass.linkedCourseSharedTabs;
+      if (!sharedTabs) {
+        // Backwards compatibility fallback
+        list.push({
+          id: 'LINKED_COURSE_MODULES',
+          label: (currentClass.linkedCourseTabLabel || 'CURSO ONLINE').toUpperCase(),
+          icon: Video,
+          show: true
+        });
+      } else {
+        if (sharedTabs.modules?.enabled !== false) {
+          list.push({
+            id: 'LINKED_COURSE_MODULES',
+            label: (sharedTabs.modules?.label || currentClass.linkedCourseTabLabel || 'MÓDULOS DO CURSO').toUpperCase(),
+            icon: Video,
+            show: true
+          });
+        }
+        if (sharedTabs.edital?.enabled) {
+          list.push({
+            id: 'LINKED_COURSE_EDITAL',
+            label: (sharedTabs.edital?.label || 'EDITAL VERTICALIZADO').toUpperCase(),
+            icon: ListTree,
+            show: true
+          });
+        }
+        if (sharedTabs.live?.enabled) {
+          list.push({
+            id: 'LINKED_COURSE_LIVE',
+            label: (sharedTabs.live?.label || 'EVENTOS AO VIVO').toUpperCase(),
+            icon: Radio,
+            show: true
+          });
+        }
+      }
+    }
+
+    return list.filter(tab => tab.show);
+  }, [hasModules, hasSchedule, hasPlanning, classLiveEvents, currentClass]);
 
   useEffect(() => {
     const fetchClass = async () => {
@@ -76,17 +124,21 @@ export const StudentPresentialDetails: React.FC = () => {
           const data = await classService.getClassById(classId);
           if (data) {
             // Check content availability for current class
-            let [modulesData, eventsData, subjectsData, liveEventsData] = await Promise.all([
+            const [initialModulesData, eventsData, subjectsData, initialLiveEventsData] = await Promise.all([
               courseService.getModules(classId),
               classScheduleService.getScheduleEventsByClass(classId),
               curriculumService.getSubjectsByClass(classId),
               liveEventService.getLiveEventsByPresentialClass(classId)
             ]);
 
+            let modulesData = initialModulesData;
+            let liveEventsData = initialLiveEventsData;
+
             let tId = classId;
             let currentLinkedSimulatedId = data.linkedSimulatedId;
             let currentLinkedCourseId = data.linkedCourseId;
             let currentLinkedCourseTabLabel = data.linkedCourseTabLabel;
+            let currentLinkedCourseSharedTabs = data.linkedCourseSharedTabs;
 
             // Inheritance Logic: Fallback to master class for teaching environment if child is empty
             if (data.masterClassId) {
@@ -124,6 +176,7 @@ export const StudentPresentialDetails: React.FC = () => {
                   if (needsLinkedCourse && masterData.linkedCourseId) {
                     currentLinkedCourseId = masterData.linkedCourseId;
                     currentLinkedCourseTabLabel = masterData.linkedCourseTabLabel;
+                    currentLinkedCourseSharedTabs = masterData.linkedCourseSharedTabs;
                   }
                 }
               }
@@ -134,7 +187,8 @@ export const StudentPresentialDetails: React.FC = () => {
               ...data,
               linkedSimulatedId: currentLinkedSimulatedId,
               linkedCourseId: currentLinkedCourseId,
-              linkedCourseTabLabel: currentLinkedCourseTabLabel
+              linkedCourseTabLabel: currentLinkedCourseTabLabel,
+              linkedCourseSharedTabs: currentLinkedCourseSharedTabs
             };
 
             setCurrentClass(updatedClass);
@@ -150,12 +204,14 @@ export const StudentPresentialDetails: React.FC = () => {
             if (currentLinkedCourseId) {
               setLoadingLinkedCourse(true);
               try {
-                const [lCourse, lModules] = await Promise.all([
+                const [lCourse, lModules, lLiveEvents] = await Promise.all([
                   courseService.getCourse(currentLinkedCourseId),
-                  courseService.getModules(currentLinkedCourseId)
+                  courseService.getModules(currentLinkedCourseId),
+                  liveEventService.getLiveEventsByOnlineCourse(currentLinkedCourseId)
                 ]);
                 setLinkedCourse(lCourse);
                 setLinkedCourseModules(lModules);
+                setLinkedCourseLiveEvents(lLiveEvents || []);
               } catch (err) {
                 console.error("Error fetching linked course:", err);
               } finally {
@@ -176,8 +232,24 @@ export const StudentPresentialDetails: React.FC = () => {
               ...(hPlanning ? ['PLANNING'] : []),
               ...(hLive ? ['LIVE'] : []),
               ...(hSimulated ? ['SIMULADOS'] : []),
-              ...(currentLinkedCourseId ? ['LINKED_COURSE'] : [])
             ];
+
+            if (currentLinkedCourseId) {
+              const sharedTabs = updatedClass.linkedCourseSharedTabs;
+              if (!sharedTabs) {
+                availableIds.push('LINKED_COURSE_MODULES');
+              } else {
+                if (sharedTabs.modules?.enabled !== false) {
+                  availableIds.push('LINKED_COURSE_MODULES');
+                }
+                if (sharedTabs.edital?.enabled) {
+                  availableIds.push('LINKED_COURSE_EDITAL');
+                }
+                if (sharedTabs.live?.enabled) {
+                  availableIds.push('LINKED_COURSE_LIVE');
+                }
+              }
+            }
 
             if (availableIds.length > 0 && !availableIds.includes(activeTab)) {
               setActiveTab(availableIds[0] as any);
@@ -400,7 +472,7 @@ export const StudentPresentialDetails: React.FC = () => {
           )
         )}
 
-        {activeTab === 'LINKED_COURSE' && currentClass?.linkedCourseId && (
+        {(activeTab === 'LINKED_COURSE' || activeTab === 'LINKED_COURSE_MODULES') && currentClass?.linkedCourseId && (
           selectedLinkedModule ? (
             <CoursePlayer 
               course={linkedCourse!} 
@@ -416,7 +488,7 @@ export const StudentPresentialDetails: React.FC = () => {
               <div className="space-y-6">
                 <h3 className="text-xl font-semibold text-gray-200 flex items-center">
                   <Video className="mr-2 text-red-500" />
-                  {currentClass?.linkedCourseTabLabel || 'Módulos do Curso'}
+                  {currentClass?.linkedCourseSharedTabs?.modules?.label || currentClass?.linkedCourseTabLabel || 'Módulos do Curso'}
                 </h3>
                 
                 {linkedCourseModules.length === 0 ? (
@@ -438,6 +510,101 @@ export const StudentPresentialDetails: React.FC = () => {
               </div>
             )
           )
+        )}
+
+        {activeTab === 'LINKED_COURSE_EDITAL' && currentClass?.linkedCourseId && (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <h3 className="text-xl font-semibold text-gray-200 flex items-center">
+              <ListTree className="mr-2 text-red-500" />
+              {currentClass?.linkedCourseSharedTabs?.edital?.label || 'Edital Verticalizado'}
+            </h3>
+            <StudentCourseEdital 
+              courseId={currentClass.linkedCourseId}
+              isMaintenance={linkedCourse?.maintenanceMode?.enabled && !linkedCourse?.maintenanceMode?.whitelistedUsers?.includes(currentUser?.email || '')}
+              maintenanceMessage={linkedCourse?.maintenanceMode?.message}
+            />
+          </div>
+        )}
+
+        {activeTab === 'LINKED_COURSE_LIVE' && currentClass?.linkedCourseId && (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <h3 className="text-xl font-semibold text-gray-200 flex items-center">
+              <Radio className="mr-2 text-red-500" />
+              {currentClass?.linkedCourseSharedTabs?.live?.label || 'Eventos ao Vivo'}
+            </h3>
+            
+            {linkedCourseLiveEvents.length === 0 ? (
+              <div className="p-8 text-center bg-gray-900/50 rounded-xl border border-gray-800 text-gray-500">
+                Nenhum evento ao vivo programado para este curso vinculado.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {linkedCourseLiveEvents.map((event) => (
+                  <div 
+                    key={event.id} 
+                    className="bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden flex flex-col group hover:border-zinc-700 transition-colors"
+                  >
+                    {/* Thumbnail */}
+                    <div className="relative aspect-video bg-zinc-800">
+                      {event.thumbnailUrl ? (
+                        <img 
+                          src={event.thumbnailUrl} 
+                          alt={event.title} 
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-zinc-600">
+                          <Video size={48} />
+                        </div>
+                      )}
+                      
+                      {/* Status Badge */}
+                      <div className="absolute top-3 right-3">
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase shadow-lg ${
+                          event.status === 'live' ? 'bg-red-600 text-white animate-pulse' :
+                          event.status === 'scheduled' ? 'bg-blue-600 text-white' :
+                          'bg-zinc-800 text-zinc-400'
+                        }`}>
+                          {event.status === 'live' ? 'AO VIVO AGORA' : event.status === 'scheduled' ? 'AGENDADO' : 'ENCERRADO'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="p-5 flex flex-col flex-1">
+                      <h3 className="text-lg font-bold text-white mb-1 line-clamp-2">{event.title}</h3>
+                      {event.subtitle && (
+                        <p className="text-zinc-400 text-sm mb-4 line-clamp-2">{event.subtitle}</p>
+                      )}
+                      
+                      <div className="mt-auto space-y-2 mb-6">
+                        <div className="flex items-center gap-2 text-zinc-300 text-sm">
+                          <Calendar size={16} className="text-zinc-500" />
+                          <span>{event.eventDate.split('-').reverse().join('/')}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-zinc-300 text-sm">
+                          <Clock size={16} className="text-zinc-500" />
+                          <span>{event.startTime}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => navigate(`/app/eventos-ao-vivo/sala/${event.id}`)}
+                        className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                          event.status === 'live' 
+                            ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/20' 
+                            : 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                        }`}
+                      >
+                        {event.status === 'live' ? 'ACESSAR SALA DE TRANSMISSÃO' : 'VER DETALHES DO EVENTO'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === 'SCHEDULE' && (

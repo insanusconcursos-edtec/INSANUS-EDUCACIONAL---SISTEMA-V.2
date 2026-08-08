@@ -63,4 +63,9 @@ export interface Class {
   isMasterClass?: boolean;
   linkedCourseId?: string | null;
   linkedCourseTabLabel?: string;
+  linkedCourseSharedTabs?: {
+    modules?: { enabled: boolean; label: string };
+    edital?: { enabled: boolean; label: string };
+    live?: { enabled: boolean; label: string };
+  };
 }

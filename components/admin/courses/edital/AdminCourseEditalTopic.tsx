@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { 
   Plus, Trash2, ChevronRight, ChevronDown, 
   PlayCircle, FileText, BrainCircuit, Layers, X,
-  ArrowUp, ArrowDown, StickyNote, Lock, Video, Gavel
+  ArrowUp, ArrowDown, StickyNote, Lock, Video, Gavel,
+  Unlink, Link2
 } from 'lucide-react';
 import { MindMapNode, Flashcard } from '../../../services/metaService';
 import { CourseEditalTopic, LinkedLesson, MaterialPDF, TopicStatus } from '../../../../types/courseEdital';
@@ -27,13 +28,17 @@ interface Props {
   onMoveDown: () => void;
   isFirst: boolean;
   isLast: boolean;
+  onUnlinkSubtopic?: (subtopicId: string, parentTopicId: string) => void;
+  onDemoteTopic?: (topicId: string) => void;
+  parentId?: string;
 }
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
 export const AdminCourseEditalTopic: React.FC<Props> = ({ 
     topic, onUpdate, onDelete, depth = 0, courseId,
-    onMoveUp, onMoveDown, isFirst, isLast
+    onMoveUp, onMoveDown, isFirst, isLast,
+    onUnlinkSubtopic, onDemoteTopic, parentId
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -278,6 +283,27 @@ export const AdminCourseEditalTopic: React.FC<Props> = ({
                 <button onClick={() => setActiveTool('FLASHCARD')} className="p-1.5 text-pink-500 hover:bg-pink-900/30 hover:text-pink-400" title="Flashcards"><Layers size={12} /></button>
             </div>
 
+            {/* Demote/Unlink buttons */}
+            {depth > 0 && parentId && onUnlinkSubtopic && (
+                <button 
+                    onClick={() => onUnlinkSubtopic(topic.id, parentId)}
+                    className="p-1.5 text-zinc-500 hover:text-green-500 hover:bg-green-500/10 rounded transition-colors"
+                    title="Desvincular e Transformar em Tópico Principal"
+                >
+                    <Unlink size={12} />
+                </button>
+            )}
+
+            {depth === 0 && onDemoteTopic && (
+                <button 
+                    onClick={() => onDemoteTopic(topic.id)}
+                    className="p-1.5 text-zinc-500 hover:text-blue-500 hover:bg-blue-500/10 rounded transition-colors"
+                    title="Vincular como Subtópico de outro Tópico"
+                >
+                    <Link2 size={12} />
+                </button>
+            )}
+
             <button onClick={handleAddSubtopic} className="p-1.5 text-zinc-500 hover:text-white hover:bg-zinc-800 rounded" title="Adicionar Subtópico">
                 <Plus size={14} />
             </button>
@@ -409,6 +435,9 @@ export const AdminCourseEditalTopic: React.FC<Props> = ({
                             onMoveDown={() => handleMoveSubtopic(index, 'down')}
                             isFirst={index === 0}
                             isLast={index === topic.subtopics.length - 1}
+                            onUnlinkSubtopic={onUnlinkSubtopic}
+                            onDemoteTopic={onDemoteTopic}
+                            parentId={topic.id}
                         />
                     ))}
                 </div>

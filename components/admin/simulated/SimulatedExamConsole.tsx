@@ -12,6 +12,7 @@ import {
   getStudentExamResults,
   StudentExamResult
 } from '../../../services/simulatedService';
+import { recalculateAttemptsForExam } from '../../../services/simulatedAttemptService';
 
 interface SimulatedExamConsoleProps {
   classId: string;
@@ -124,6 +125,8 @@ const SimulatedExamConsole: React.FC<SimulatedExamConsoleProps> = ({ classId, ex
     setIsSaving(true);
     try {
       await updateExamQuestions(classId, exam.id!, questions);
+      const updatedExam = { ...exam, questions };
+      await recalculateAttemptsForExam(classId, exam.id!, updatedExam);
       setSaveSuccess(true);
       if (onUpdate) onUpdate();
     } catch (error) {
@@ -177,6 +180,8 @@ const SimulatedExamConsole: React.FC<SimulatedExamConsoleProps> = ({ classId, ex
     setIsSaving(true);
     try {
         await saveExamAutodiagnosis(classId, exam.id!, disciplines, questions);
+        const updatedExam = { ...exam, autodiagnosisDisciplines: disciplines, questions };
+        await recalculateAttemptsForExam(classId, exam.id!, updatedExam);
         setSaveSuccess(true);
         if (onUpdate) onUpdate();
     } catch (error) {

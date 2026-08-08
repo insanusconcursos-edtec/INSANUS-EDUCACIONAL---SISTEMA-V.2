@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { ChevronRight, Plus, Trash2, BookOpen, ArrowUp, ArrowDown, FolderKanban, ArrowRightLeft } from 'lucide-react';
+import { ChevronRight, Plus, Trash2, BookOpen, ArrowUp, ArrowDown, FolderKanban, ArrowRightLeft, X } from 'lucide-react';
 import { CourseEditalDiscipline, CourseEditalTopic } from '../../../../types/courseEdital';
 import { AdminCourseEditalTopic } from './AdminCourseEditalTopic';
 import { ConfirmationModal } from '../../ui/ConfirmationModal';
@@ -31,6 +31,7 @@ export const AdminCourseEditalDiscipline: React.FC<Props> = ({
   const [localName, setLocalName] = useState(discipline.name);
   const [isGroupManagerOpen, setIsGroupManagerOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [demoteTopicId, setDemoteTopicId] = useState<string | null>(null);
   
   // Estados para edição direta de nome de pasta
   const [editingGroupFolderNameId, setEditingGroupFolderNameId] = useState<string | null>(null);
@@ -144,6 +145,67 @@ export const AdminCourseEditalDiscipline: React.FC<Props> = ({
       [topics[currentIndex], topics[targetIndexInFull]] = [topics[targetIndexInFull], topics[currentIndex]];
 
       onUpdate({ ...discipline, topics });
+  };
+
+  // --- UNLINK SUBTOPIC ---
+  const handleUnlinkSubtopic = (subtopicId: string, parentTopicId: string) => {
+      const parentTopic = discipline.topics.find(t => t.id === parentTopicId);
+      if (!parentTopic) return;
+
+      const subtopic = parentTopic.subtopics.find(s => s.id === subtopicId);
+      if (!subtopic) return;
+
+      // Remove the subtopic from the parent
+      const updatedParentTopic = {
+          ...parentTopic,
+          subtopics: parentTopic.subtopics.filter(s => s.id !== subtopicId)
+      };
+
+      // Create new top-level topic
+      const newTopLevelTopic: CourseEditalTopic = {
+          ...subtopic,
+          groupId: parentTopic.groupId, // preserve the same folder/group!
+          subtopics: subtopic.subtopics || []
+      };
+
+      // Insert immediately after parent topic
+      const newTopics: CourseEditalTopic[] = [];
+      discipline.topics.forEach(t => {
+          if (t.id === parentTopicId) {
+              newTopics.push(updatedParentTopic);
+              newTopics.push(newTopLevelTopic);
+          } else {
+              newTopics.push(t);
+          }
+      });
+
+      onUpdate({
+          ...discipline,
+          topics: newTopics
+      });
+  };
+
+  // --- DEMOTE TOPIC ---
+  const handleDemoteTopic = (topicId: string, targetParentId: string) => {
+      const topicToDemote = discipline.topics.find(t => t.id === topicId);
+      if (!topicToDemote) return;
+
+      const parentTopic = discipline.topics.find(t => t.id === targetParentId);
+      if (!parentTopic) return;
+
+      const updatedParentTopic = {
+          ...parentTopic,
+          subtopics: [...(parentTopic.subtopics || []), { ...topicToDemote, groupId: undefined }]
+      };
+
+      const updatedTopics = discipline.topics
+          .filter(t => t.id !== topicId)
+          .map(t => t.id === targetParentId ? updatedParentTopic : t);
+
+      onUpdate({
+          ...discipline,
+          topics: updatedTopics
+      });
   };
 
   return (
@@ -306,6 +368,8 @@ export const AdminCourseEditalDiscipline: React.FC<Props> = ({
                                                 onMoveDown={() => handleMoveTopic(topic.id, 'down')}
                                                 isFirst={index === 0}
                                                 isLast={index === groupTopics.length - 1}
+                                                onUnlinkSubtopic={handleUnlinkSubtopic}
+                                                onDemoteTopic={setDemoteTopicId}
                                             />
                                         ))}
                                     </div>
@@ -336,6 +400,8 @@ export const AdminCourseEditalDiscipline: React.FC<Props> = ({
                                                 onMoveDown={() => handleMoveTopic(topic.id, 'down')}
                                                 isFirst={index === 0}
                                                 isLast={index === unassigned.length - 1}
+                                                onUnlinkSubtopic={handleUnlinkSubtopic}
+                                                onDemoteTopic={setDemoteTopicId}
                                             />
                                         ))}
                                     </div>
@@ -371,6 +437,87 @@ export const AdminCourseEditalDiscipline: React.FC<Props> = ({
             setTopicToDelete(null);
         }}
       />
+
+      {/* Modal para Transformar em Subtópico */}
+      {demoteTopicId && (
+        <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[110] p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-lg flex flex-col max-h-[80vh] animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="p-6 border-b border-zinc-800 flex justify-between items-center bg-zinc-900 rounded-t-2xl">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-red-600/10 rounded-lg text-red-500">
+                  <ArrowRightLeft size={20} />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-white tracking-tight">Vincular como Subtópico</h2>
+                  <p className="text-xs text-zinc-500 font-bold uppercase tracking-widest">
+                    Mover: {discipline.topics.find(t => t.id === demoteTopicId)?.name}
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setDemoteTopicId(null)} 
+                className="p-2 hover:bg-zinc-800 rounded-lg text-zinc-500 hover:text-white transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-3">
+              <p className="text-sm text-zinc-400">
+                Selecione o tópico principal que receberá este tópico como um subtópico:
+              </p>
+              
+              <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
+                {discipline.topics
+                  .filter(t => t.id !== demoteTopicId)
+                  .map(targetTopic => (
+                    <button
+                      key={targetTopic.id}
+                      onClick={() => {
+                        handleDemoteTopic(demoteTopicId, targetTopic.id);
+                        setDemoteTopicId(null);
+                      }}
+                      className="w-full text-left p-4 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 rounded-xl transition-all flex items-center gap-3 group"
+                    >
+                      <div className="p-2 bg-zinc-950 rounded-lg text-zinc-400 group-hover:text-red-500 transition-colors">
+                        <BookOpen size={16} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-sm font-bold text-white block truncate">{targetTopic.name}</span>
+                        {targetTopic.groupId && (
+                          <span className="text-[10px] text-red-500 font-bold uppercase tracking-widest block mt-0.5 animate-pulse">
+                            Pasta: {(discipline.topicGroups || []).find(g => g.id === targetTopic.groupId)?.name || 'Sem nome'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] bg-zinc-800 text-zinc-400 font-black px-2 py-0.5 rounded border border-zinc-700 uppercase shrink-0">
+                        Selecionar
+                      </div>
+                    </button>
+                  ))}
+
+                {discipline.topics.filter(t => t.id !== demoteTopicId).length === 0 && (
+                  <div className="text-center py-8 text-zinc-500 text-sm italic">
+                    Não há outros tópicos nesta disciplina para vinculação. Crie outro tópico primeiro.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-6 border-t border-zinc-800 flex justify-end bg-zinc-900 rounded-b-2xl">
+              <button
+                onClick={() => setDemoteTopicId(null)}
+                className="px-6 py-2 rounded-xl text-zinc-400 font-bold text-sm hover:text-white transition-colors border border-transparent hover:border-zinc-800"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
