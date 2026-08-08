@@ -18,6 +18,7 @@ import { LinkedSimulatedView } from '../../../components/student/simulados/Linke
 import { useStudyContext } from '../../../contexts/StudyContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { StudentCourseEdital } from '../../../components/student/courses/edital/StudentCourseEdital';
+import { CourseReviewDashboard } from '../../../components/student/courses/reviews/CourseReviewDashboard';
 
 export const StudentPresentialDetails: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -34,6 +35,13 @@ export const StudentPresentialDetails: React.FC = () => {
   >('TEACHING');
   const [loading, setLoading] = useState(true);
   const [classLiveEvents, setClassLiveEvents] = useState<LiveEvent[]>([]);
+  const [focusTopicId, setFocusTopicId] = useState<string | null>(null);
+
+  // Handler para Navegação via Review
+  const handleReviewNow = (disciplineId: string, topicId: string) => {
+      setActiveTab('LINKED_COURSE_EDITAL');
+      setFocusTopicId(topicId);
+  };
   
   // Linked Course State
   const [linkedCourse, setLinkedCourse] = useState<OnlineCourse | null>(null);
@@ -432,6 +440,16 @@ export const StudentPresentialDetails: React.FC = () => {
 
       {/* --- ÁREA DE CONTEÚDO --- */}
       <div className="max-w-7xl mx-auto px-4 mt-6 md:mt-8">
+        {/* DASHBOARD DE REVISÕES COPIADO DO CURSO ONLINE SE O EDITAL VERTICALIZADO ESTIVER ATIVO */}
+        {currentClass?.linkedCourseId && currentClass?.linkedCourseSharedTabs?.edital?.enabled && (
+          <div className="mb-8">
+            <CourseReviewDashboard 
+              courseId={currentClass.linkedCourseId} 
+              onReviewNow={handleReviewNow} 
+            />
+          </div>
+        )}
+
         {activeTab === 'TEACHING' && (
           selectedModule ? (
             <CoursePlayer 
@@ -520,6 +538,7 @@ export const StudentPresentialDetails: React.FC = () => {
             </h3>
             <StudentCourseEdital 
               courseId={currentClass.linkedCourseId}
+              focusTopicId={focusTopicId}
               isMaintenance={linkedCourse?.maintenanceMode?.enabled && !linkedCourse?.maintenanceMode?.whitelistedUsers?.includes(currentUser?.email || '')}
               maintenanceMessage={linkedCourse?.maintenanceMode?.message}
             />
