@@ -34,7 +34,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSpacedReviewModal } from '../../contexts/SpacedReviewModalContext';
 import { PlanHeroBanner } from '../../components/student/PlanHeroBanner';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
-import { Smartphone, Download } from 'lucide-react';
+import { Smartphone, Download, MessageSquare } from 'lucide-react';
 
 import { useEdictData } from '../../contexts/EdictDataContext';
 import { getPlanById } from '../../services/planService';
@@ -1339,6 +1339,23 @@ const StudentDashboard: React.FC = () => {
   // --- RENDERIZAÇÃO DA ABA DE CALL (CHAT) ---
   if (currentTab === 'call') {
       const mentorId = searchParams.get('mentorId');
+      
+      if (fullPlanData?.isChatDisabled) {
+          return (
+              <div className="relative w-full h-[calc(100vh-140px)] bg-zinc-950 flex flex-col items-center justify-center p-6 animate-in fade-in duration-500">
+                  <div className="text-center max-w-md p-8 bg-zinc-900 border border-zinc-800 rounded-2xl shadow-xl">
+                      <div className="w-16 h-16 bg-red-600/10 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
+                          <MessageSquare size={32} />
+                      </div>
+                      <h3 className="text-xl font-black text-white tracking-tight mb-2">Chat Desativado Temporariamente</h3>
+                      <p className="text-sm text-zinc-400 leading-relaxed">
+                          O chat com o mentor está temporariamente desativado para este plano. Por favor, tente novamente mais tarde ou entre em contato com o suporte.
+                      </p>
+                  </div>
+              </div>
+          );
+      }
+
       return (
           <div className="relative w-full h-[calc(100vh-140px)] bg-zinc-950 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
             {fullPlanData && (

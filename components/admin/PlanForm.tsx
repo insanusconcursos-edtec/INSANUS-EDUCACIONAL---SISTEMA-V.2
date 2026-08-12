@@ -23,7 +23,8 @@ const PlanForm: React.FC<PlanFormProps> = ({ isOpen, onClose, planToEdit, catego
     purchaseLink: '',
     linkedSimuladoClassId: '', // NOVO: Campo de vínculo
     linkedMentors: [] as string[],
-    isGenerationBlocked: false
+    isGenerationBlocked: false,
+    isChatDisabled: false
   });
   
   // Estado para lidar com upload
@@ -55,7 +56,8 @@ const PlanForm: React.FC<PlanFormProps> = ({ isOpen, onClose, planToEdit, catego
         purchaseLink: planToEdit.purchaseLink,
         linkedSimuladoClassId: planToEdit.linkedSimuladoClassId || '',
         linkedMentors: planToEdit.linkedMentors || [],
-        isGenerationBlocked: planToEdit.isGenerationBlocked || false
+        isGenerationBlocked: planToEdit.isGenerationBlocked || false,
+        isChatDisabled: planToEdit.isChatDisabled || false
       });
       setPreviewUrl(planToEdit.imageUrl);
       setSelectedFile(null);
@@ -69,7 +71,8 @@ const PlanForm: React.FC<PlanFormProps> = ({ isOpen, onClose, planToEdit, catego
         purchaseLink: '',
         linkedSimuladoClassId: '',
         linkedMentors: [],
-        isGenerationBlocked: false
+        isGenerationBlocked: false,
+        isChatDisabled: false
       });
       setPreviewUrl('');
       setSelectedFile(null);
@@ -371,6 +374,26 @@ const PlanForm: React.FC<PlanFormProps> = ({ isOpen, onClose, planToEdit, catego
                       type="checkbox" 
                       name="isGenerationBlocked"
                       checked={formData.isGenerationBlocked}
+                      onChange={handleChange}
+                      className="sr-only peer" 
+                  />
+                  <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-red"></div>
+              </label>
+          </div>
+
+          {/* NOVO: DESABILITAR CHAT DO MENTOR */}
+          <div className="bg-zinc-950 border border-zinc-800 p-4 rounded-xl flex items-center justify-between gap-4">
+              <div className="flex-1">
+                  <h4 className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Desabilitar Chat com Mentor</h4>
+                  <p className="text-[10px] text-zinc-500 mt-1 leading-relaxed">
+                      Se ativado, o chat com o mentor ficará temporariamente desabilitado e oculto para os alunos.
+                  </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                  <input 
+                      type="checkbox" 
+                      name="isChatDisabled"
+                      checked={formData.isChatDisabled}
                       onChange={handleChange}
                       className="sr-only peer" 
                   />

@@ -18,6 +18,7 @@ const StudentNavbar: React.FC = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [hasLiveEvent, setHasLiveEvent] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const [isChatDisabled, setIsChatDisabled] = useState(false);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -81,10 +82,13 @@ const StudentNavbar: React.FC = () => {
                 const planRef = doc(db, 'plans', planId);
                 const planSnap = await getDoc(planRef);
                 if (planSnap.exists()) {
-                    setActivePlanTitle(planSnap.data().title);
+                    const planData = planSnap.data();
+                    setActivePlanTitle(planData.title);
+                    setIsChatDisabled(!!planData.isChatDisabled);
                 }
             } else {
                 setActivePlanTitle(null);
+                setIsChatDisabled(false);
             }
 
             if (planId && data.planStats && data.planStats[planId]) {
@@ -145,10 +149,14 @@ const StudentNavbar: React.FC = () => {
     { label: 'CONFIGURAÇÃO', path: '/app/config', icon: <Settings className="w-5 h-5" /> },
   ];
 
-  // Filter based on active plan
-  const planNavItems = activePlanId 
+  // Filter based on active plan and if chat is disabled
+  let planNavItems = activePlanId 
     ? allNavItems 
     : allNavItems.filter(item => item.label === 'PLANOS');
+
+  if (isChatDisabled) {
+    planNavItems = planNavItems.filter(item => item.label !== 'CALL');
+  }
 
   const currentItem = planNavItems.find(item => {
     if (item.path.includes('?tab=')) {

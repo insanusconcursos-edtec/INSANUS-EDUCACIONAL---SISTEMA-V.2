@@ -24,6 +24,10 @@ const FlashcardEditor: React.FC<FlashcardEditorProps> = ({ cards, onChange }) =>
   // Staging area for files
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   
+  // Custom Generation settings
+  const [quantity, setQuantity] = useState<number | null>(null);
+  const [customPrompt, setCustomPrompt] = useState<string>('');
+  
   // Estado para Modal de Reset
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   
@@ -49,6 +53,8 @@ const FlashcardEditor: React.FC<FlashcardEditorProps> = ({ cards, onChange }) =>
   const confirmReset = () => {
     onChange([]);
     setSelectedFiles([]);
+    setQuantity(null);
+    setCustomPrompt('');
     setErrorMsg('');
     setIsResetModalOpen(false);
   };
@@ -60,7 +66,7 @@ const FlashcardEditor: React.FC<FlashcardEditorProps> = ({ cards, onChange }) =>
       const newFiles = Array.from(e.target.files);
       // Evitar duplicatas simples por nome e tamanho
       const uniqueNewFiles = newFiles.filter((nf: File) => 
-        !selectedFiles.some((sf: File) => sf.name === nf.name && sf.size === nf.size)
+         !selectedFiles.some((sf: File) => sf.name === nf.name && sf.size === nf.size)
       );
       
       setSelectedFiles(prev => [...prev, ...uniqueNewFiles]);
@@ -82,7 +88,7 @@ const FlashcardEditor: React.FC<FlashcardEditorProps> = ({ cards, onChange }) =>
     setErrorMsg('');
 
     try {
-      const generatedCards = await generateFlashcardsFromDocuments(selectedFiles);
+      const generatedCards = await generateFlashcardsFromDocuments(selectedFiles, quantity, customPrompt);
       
       // Adiciona aos existentes (Append strategy)
       onChange([...cards, ...generatedCards]);
@@ -181,6 +187,40 @@ const FlashcardEditor: React.FC<FlashcardEditorProps> = ({ cards, onChange }) =>
                         </div>
                     </div>
                 )}
+
+                {/* CONFIGURAÇÃO DA IA */}
+                <div className="space-y-3 bg-zinc-900/40 p-4 rounded-xl border border-zinc-800/80">
+                    <h4 className="text-[10px] font-black text-pink-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <BrainCircuit size={12} /> Configurações da Geração por IA
+                    </h4>
+                    <div className="grid grid-cols-3 gap-3">
+                        <div className="col-span-1 flex flex-col gap-1">
+                            <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Qtde de Cards</label>
+                            <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                placeholder="Auto (IA decide)"
+                                value={quantity || ''}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setQuantity(val ? parseInt(val, 10) : null);
+                                }}
+                                className="w-full bg-zinc-950 border border-zinc-800 focus:border-pink-500/50 focus:ring-1 focus:ring-pink-500/20 text-xs px-2.5 py-1.5 rounded-lg text-white placeholder-zinc-600 outline-none transition-all"
+                            />
+                        </div>
+                        <div className="col-span-2 flex flex-col gap-1">
+                            <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Diretrizes / Limitações (Opcional)</label>
+                            <input
+                                type="text"
+                                placeholder="Ex: Gerar do art. 20 ao 40..."
+                                value={customPrompt}
+                                onChange={(e) => setCustomPrompt(e.target.value)}
+                                className="w-full bg-zinc-950 border border-zinc-800 focus:border-pink-500/50 focus:ring-1 focus:ring-pink-500/20 text-xs px-2.5 py-1.5 rounded-lg text-white placeholder-zinc-600 outline-none transition-all"
+                            />
+                        </div>
+                    </div>
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
                     <input 

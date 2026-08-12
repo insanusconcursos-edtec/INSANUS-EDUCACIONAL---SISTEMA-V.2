@@ -46,6 +46,7 @@ export interface Plan {
   simuladosVinculados?: string[];
   linkedMentors?: string[]; // IDs dos mentores vinculados
   isGenerationBlocked?: boolean;
+  isChatDisabled?: boolean;
   createdAt?: any;
   lastModifiedAt?: any;
   lastSyncedAt?: any;

@@ -51,7 +51,11 @@ async function fileToGenerativePart(file: File): Promise<{ inlineData: { data: s
 /**
  * Gera Flashcards a partir de múltiplos arquivos PDF usando Gemini
  */
-export async function generateFlashcardsFromDocuments(files: File[]): Promise<Flashcard[]> {
+export async function generateFlashcardsFromDocuments(
+  files: File[],
+  quantity?: number | null,
+  customPrompt?: string | null
+): Promise<Flashcard[]> {
   const API_KEY = process.env.API_KEY || '';
   
   // Log de Diagnóstico (Mascarado para segurança no console)
@@ -78,6 +82,29 @@ export async function generateFlashcardsFromDocuments(files: File[]): Promise<Fl
     // 2. Preparar Arquivos (Todos em paralelo)
     const fileParts = await Promise.all(files.map(fileToGenerativePart));
 
+    // Determine quantity instructions
+    let quantityInstruction = "";
+    if (quantity && quantity > 0) {
+      quantityInstruction = `Gere EXATAMENTE ${quantity} flashcards de alta qualidade focados no conteúdo dos documentos. Não gere mais nem menos do que ${quantity} cards.`;
+    } else {
+      // AI decides based on pdf size/count
+      const totalSizeMB = files.reduce((acc, f) => acc + f.size, 0) / 1024 / 1024;
+      const estimatedCount = Math.min(50, Math.max(10, Math.round(totalSizeMB * 8)));
+      quantityInstruction = `Determine de forma inteligente a quantidade de flashcards com base na extensão, tamanho e complexidade dos arquivos PDF enviados (tamanho total estimado em ${totalSizeMB.toFixed(2)} MB). Gere uma quantidade proporcional de cards de alta qualidade, idealmente em torno de ${estimatedCount} cards.`;
+    }
+
+    // Determine custom instructions or constraints
+    let customPromptInstruction = "";
+    if (customPrompt && customPrompt.trim()) {
+      customPromptInstruction = `
+      DIRETRIZES E LIMITAÇÕES DO USUÁRIO (ATENÇÃO CRÍTICA):
+      O usuário forneceu orientações adicionais que devem LIMITAR ou GUIAR estritamente o escopo da geração dos flashcards:
+      "${customPrompt.trim()}"
+      
+      Você DEVE obedecer estritamente a estas diretrizes. Se o usuário pediu para limitar a determinados artigos, seções, páginas ou tópicos, ignore todo o resto e foque APENAS na parte solicitada.
+      `;
+    }
+
     // 3. Prompt Otimizado para JSON (Contexto Multi-Documento)
     const prompt = `
       Você é um sistema especialista em criar Flashcards de Estudo para Concursos Públicos.
@@ -89,13 +116,15 @@ export async function generateFlashcardsFromDocuments(files: File[]): Promise<Fl
       FORMATO DE RESPOSTA OBRIGATÓRIO:
       Retorne APENAS um Array JSON puro. Sem formatação Markdown. Sem \`\`\`json.
       
+      ${quantityInstruction}
+      
+      ${customPromptInstruction}
+      
       SCHEMA:
       [
         { "question": "Pergunta objetiva?", "answer": "Resposta clara e concisa." },
         { "question": "Defina X.", "answer": "X é ..." }
       ]
-      
-      Gere entre 10 a 20 cards de alta qualidade focados no conteúdo dos documentos.
     `;
 
     // 4. Chamada à API
