@@ -19,7 +19,12 @@ import {
   serverTimestamp,
   writeBatch,
   Timestamp,
-  FieldValue
+  FieldValue,
+  getCountFromServer,
+  limit,
+  startAfter,
+  startAt,
+  endAt
 } from 'firebase/firestore';
 import { db, auth as mainAuth, firebaseConfig } from './firebase';
 import { toPlainObject, sanitizeData } from './firestoreUtils';
@@ -260,6 +265,136 @@ export const getStudents = async (): Promise<Student[]> => {
     ...doc.data(),
     uid: doc.id
   }) as Student);
+};
+
+/**
+ * Gets the total number of student users on the platform
+ */
+export const getStudentsCount = async (): Promise<number> => {
+  try {
+    const q = query(
+      collection(db, 'users'),
+      where('role', '==', 'student')
+    );
+    const snapshot = await getCountFromServer(q);
+    return snapshot.data().count;
+  } catch (error) {
+    console.error("Error in getStudentsCount:", error);
+    const q = query(
+      collection(db, 'users'),
+      where('role', '==', 'student')
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.size;
+  }
+};
+
+export interface PaginatedStudentsResult {
+  students: Student[];
+  lastDoc: any;
+}
+
+/**
+ * Fetches a paginated list of students
+ */
+export const getStudentsPaginated = async (
+  pageSize: number = 50,
+  lastDoc: any = null
+): Promise<PaginatedStudentsResult> => {
+  let q = query(
+    collection(db, 'users'),
+    where('role', '==', 'student'),
+    orderBy('createdAt', 'desc'),
+    limit(pageSize)
+  );
+
+  if (lastDoc) {
+    q = query(
+      collection(db, 'users'),
+      where('role', '==', 'student'),
+      orderBy('createdAt', 'desc'),
+      startAfter(lastDoc),
+      limit(pageSize)
+    );
+  }
+
+  const snapshot = await getDocs(q);
+  const students = snapshot.docs.map(doc => toPlainObject({
+    ...doc.data(),
+    uid: doc.id
+  }) as Student);
+
+  const lastVisible = snapshot.docs[snapshot.docs.length - 1] || null;
+
+  return {
+    students,
+    lastDoc: lastVisible
+  };
+};
+
+/**
+ * Performs a global search across name, email, and CPF prefixes on the entire database
+ * and filters by role == 'student' in memory to avoid complex multi-field index requirements.
+ */
+export const searchStudentsGlobal = async (searchTerm: string): Promise<Student[]> => {
+  const term = searchTerm.trim();
+  if (!term) return [];
+
+  const searchUpper = term.toUpperCase();
+  const searchLower = term.toLowerCase();
+  const searchDigits = term.replace(/\D/g, '');
+
+  const promises: Promise<any>[] = [];
+
+  // 1. Search by name prefix
+  if (searchUpper.length > 0) {
+    promises.push(getDocs(query(
+      collection(db, 'users'),
+      orderBy('name'),
+      startAt(searchUpper),
+      endAt(searchUpper + '\uf8ff'),
+      limit(50)
+    )));
+  }
+
+  // 2. Search by email prefix
+  if (searchLower.length >= 2) {
+    promises.push(getDocs(query(
+      collection(db, 'users'),
+      orderBy('email'),
+      startAt(searchLower),
+      endAt(searchLower + '\uf8ff'),
+      limit(50)
+    )));
+  }
+
+  // 3. Search by CPF prefix
+  if (searchDigits.length >= 2) {
+    promises.push(getDocs(query(
+      collection(db, 'users'),
+      orderBy('cpf'),
+      startAt(searchDigits),
+      endAt(searchDigits + '\uf8ff'),
+      limit(50)
+    )));
+  }
+
+  const snapshots = await Promise.all(promises);
+  const studentMap = new Map<string, Student>();
+
+  snapshots.forEach(snapshot => {
+    snapshot.docs.forEach((docSnap: any) => {
+      const data = docSnap.data();
+      if (data.role === 'student') {
+        studentMap.set(docSnap.id, toPlainObject({
+          ...data,
+          uid: docSnap.id
+        }) as Student);
+      }
+    });
+  });
+
+  return Array.from(studentMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 };
 
 /**
@@ -811,6 +946,9 @@ export const userService = {
   sendPasswordReset,
   deleteStudent,
   getStudents,
+  getStudentsCount,
+  getStudentsPaginated,
+  searchStudentsGlobal,
   getStudentById,
   grantStudentAccess,
   revokeStudentAccess,

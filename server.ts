@@ -595,6 +595,112 @@ async function setupVite(app: any) {
     }
   });
 
+  // Rota de Link de Migração (Admin) - GET (Buscar), POST (Criar) e PUT (Gerenciar)
+  app.get('/api/admin/courses/:courseId/migration-links', async (req, res) => {
+    try {
+      const { courseId } = req.params;
+      if (!courseId) {
+        return res.status(400).json({ success: false, error: 'ID do curso inválido' });
+      }
+      const { dbAdmin } = getAdminConfig();
+      const snapshot = await dbAdmin.collection('MigrationLinks')
+        .where('courseId', '==', courseId)
+        .get();
+
+      const links = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+
+      // Ordenar por data de criação decrescente
+      links.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+      return res.status(200).json({ success: true, links });
+    } catch (error) {
+      console.error("Erro ao buscar links de migração:", error);
+      return res.status(500).json({ success: false, error: 'Erro ao buscar links' });
+    }
+  });
+
+  app.post('/api/admin/courses/:courseId/migration-links', async (req, res) => {
+    try {
+      const { courseId } = req.params;
+      const { expiresAt, accessDurationDays, authorizedEmails } = req.body;
+      if (!courseId) {
+        return res.status(400).json({ success: false, error: 'ID do curso inválido' });
+      }
+      const { dbAdmin } = getAdminConfig();
+      
+      const cleanEmails = Array.isArray(authorizedEmails)
+        ? authorizedEmails.map((email: string) => ({
+            email: email.trim().toLowerCase(),
+            status: 'pending',
+            completedAt: null,
+            completedUid: null
+          }))
+        : [];
+
+      const newLink = {
+        courseId,
+        expiresAt,
+        accessDurationDays: Number(accessDurationDays),
+        active: true,
+        createdAt: new Date().toISOString(),
+        authorizedEmails: cleanEmails
+      };
+      
+      const docRef = await dbAdmin.collection('MigrationLinks').add(newLink);
+      
+      return res.status(201).json({
+        success: true,
+        id: docRef.id,
+        link: `/migracao/${docRef.id}`
+      });
+    } catch (error) {
+      console.error("Erro ao gerar link de migração:", error);
+      return res.status(500).json({ success: false, error: 'Erro interno ao gerar link de migração.' });
+    }
+  });
+
+  app.put('/api/admin/courses/:courseId/migration-links', async (req, res) => {
+    try {
+      const { courseId } = req.params;
+      const { linkId, action } = req.body;
+      if (!linkId) {
+        return res.status(400).json({ success: false, error: 'ID do link é obrigatório' });
+      }
+
+      const { dbAdmin } = getAdminConfig();
+      const docRef = dbAdmin.collection('MigrationLinks').doc(linkId);
+      const docSnap = await docRef.get();
+
+      if (!docSnap.exists) {
+        return res.status(404).json({ success: false, error: 'Link de migração não encontrado' });
+      }
+
+      const linkData = docSnap.data();
+      if (linkData?.courseId !== courseId) {
+        return res.status(403).json({ success: false, error: 'Não autorizado para este curso' });
+      }
+
+      if (action === 'toggle') {
+        const currentActive = linkData?.active !== false;
+        await docRef.update({ active: !currentActive });
+        return res.status(200).json({ success: true, active: !currentActive });
+      }
+
+      if (action === 'delete') {
+        await docRef.delete();
+        return res.status(200).json({ success: true, message: 'Link excluído com sucesso' });
+      }
+
+      return res.status(400).json({ success: false, error: 'Ação inválida' });
+    } catch (error) {
+      console.error("Erro ao gerenciar link de migração:", error);
+      return res.status(500).json({ success: false, error: 'Erro interno ao gerenciar link de migração.' });
+    }
+  });
+
   // Rota de Sincronização e Atualização do E-mail do Aluno (Admin)
   app.post('/api/admin/students/update-email', async (req, res) => {
     try {

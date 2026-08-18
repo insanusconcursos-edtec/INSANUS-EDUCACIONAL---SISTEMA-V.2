@@ -44,6 +44,11 @@ export default function MigrationEnrollment() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  // Novos estados para o Check-In de Segurança
+  const [validatedEmail, setValidatedEmail] = useState<string | null>(null);
+  const [checkInEmail, setCheckInEmail] = useState('');
+  const [isValidatingCheckIn, setIsValidatingCheckIn] = useState(false);
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -53,6 +58,43 @@ export default function MigrationEnrollment() {
     password: '',
     confirmPassword: ''
   });
+
+  const handleCheckIn = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = checkInEmail.trim().toLowerCase();
+    if (!trimmedEmail) {
+      toast.error('Por favor, digite um e-mail válido.');
+      return;
+    }
+
+    const authorizedList = linkData?.authorizedEmails || [];
+    
+    if (authorizedList.length === 0) {
+      toast.error('Este link não possui e-mails pré-autorizados cadastrados.');
+      return;
+    }
+
+    const matched = authorizedList.find((item: any) => item.email.toLowerCase() === trimmedEmail);
+
+    if (!matched) {
+      toast.error('Este e-mail não está autorizado para este link de migração.');
+      return;
+    }
+
+    if (matched.status === 'completed') {
+      toast.error('Este e-mail já realizou o processo de migração e não pode ser reutilizado.');
+      return;
+    }
+
+    // Autorizado!
+    setValidatedEmail(trimmedEmail);
+    setFormData(prev => ({
+      ...prev,
+      email: trimmedEmail,
+      confirmEmail: trimmedEmail
+    }));
+    toast.success('E-mail validado! Continue o preenchimento de seus dados.');
+  };
 
   useEffect(() => {
     const validateLink = async () => {
@@ -156,6 +198,23 @@ export default function MigrationEnrollment() {
         active: true,
         createdAt: serverTimestamp()
       });
+
+      // 3.5. Atualizar status na lista de e-mails autorizados do link de migração
+      if (linkData?.id && linkData?.authorizedEmails && Array.isArray(linkData.authorizedEmails)) {
+        const linkRef = doc(db, 'MigrationLinks', linkData.id);
+        const updatedEmails = linkData.authorizedEmails.map((item: any) => {
+          if (item.email.toLowerCase() === formData.email.toLowerCase()) {
+            return {
+              ...item,
+              status: 'completed',
+              completedAt: new Date().toISOString(),
+              completedUid: user.uid
+            };
+          }
+          return item;
+        });
+        await updateDoc(linkRef, { authorizedEmails: updatedEmails });
+      }
       
       // Deslogar para garantir que a nova aba peça login
       await signOut(auth);
@@ -225,6 +284,23 @@ export default function MigrationEnrollment() {
         active: true,
         createdAt: serverTimestamp()
       });
+
+      // 3.5. Atualizar status na lista de e-mails autorizados do link de migração
+      if (linkData?.id && linkData?.authorizedEmails && Array.isArray(linkData.authorizedEmails)) {
+        const linkRef = doc(db, 'MigrationLinks', linkData.id);
+        const updatedEmails = linkData.authorizedEmails.map((item: any) => {
+          if (item.email.toLowerCase() === formData.email.toLowerCase()) {
+            return {
+              ...item,
+              status: 'completed',
+              completedAt: new Date().toISOString(),
+              completedUid: user.uid
+            };
+          }
+          return item;
+        });
+        await updateDoc(linkRef, { authorizedEmails: updatedEmails });
+      }
 
       // Deslogar para garantir que a nova aba peça login
       await signOut(auth);
@@ -298,6 +374,56 @@ export default function MigrationEnrollment() {
     );
   }
 
+  const requiresCheckIn = linkData?.authorizedEmails && Array.isArray(linkData.authorizedEmails) && linkData.authorizedEmails.length > 0;
+
+  if (requiresCheckIn && !validatedEmail) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 py-12">
+        <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="p-8 bg-zinc-950/50 border-b border-zinc-800 text-center space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-red-500/10 text-red-500 rounded-full text-[10px] font-black uppercase tracking-widest mb-2">
+              Verificação de Segurança
+            </div>
+            <h1 className="text-2xl font-black text-white uppercase tracking-tighter leading-none">
+              Acesso Restrito
+            </h1>
+            <p className="text-zinc-500 text-xs mt-1">Este link de migração exige que seu e-mail esteja previamente autorizado.</p>
+          </div>
+
+          <form onSubmit={handleCheckIn} className="p-8 space-y-6">
+            <div className="space-y-4">
+              <div className="p-4 bg-zinc-950 border border-zinc-800/80 rounded-xl">
+                <p className="text-zinc-400 text-xs leading-relaxed">
+                  Digite abaixo o e-mail previamente autorizado para este link de migração para prosseguir com o seu cadastro/login.
+                </p>
+              </div>
+
+              <div className="relative">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
+                <input 
+                  type="email"
+                  required
+                  placeholder="Seu e-mail autorizado"
+                  value={checkInEmail}
+                  onChange={(e) => setCheckInEmail(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-red-600 transition-all text-sm"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-4 bg-red-600 hover:bg-red-500 text-white font-black uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-red-900/20 flex items-center justify-center gap-2 text-xs"
+            >
+              Validar e Prosseguir
+              <ArrowRight size={16} />
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 py-12">
       <div className="max-w-xl w-full bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -314,6 +440,7 @@ export default function MigrationEnrollment() {
         {/* Tabs */}
         <div className="flex border-b border-zinc-800">
           <button
+            type="button"
             onClick={() => setActiveTab('register')}
             className={`flex-1 py-4 text-xs font-black uppercase tracking-widest transition-all ${
               activeTab === 'register' 
@@ -327,6 +454,7 @@ export default function MigrationEnrollment() {
             </div>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('login')}
             className={`flex-1 py-4 text-xs font-black uppercase tracking-widest transition-all ${
               activeTab === 'login' 
@@ -361,11 +489,21 @@ export default function MigrationEnrollment() {
                 <input 
                   type="email"
                   required
+                  readOnly={!!requiresCheckIn}
                   placeholder="E-mail"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-red-600 transition-all"
+                  onChange={(e) => !requiresCheckIn && setFormData({ ...formData, email: e.target.value })}
+                  className={`w-full border rounded-xl py-4 pl-12 pr-4 transition-all ${
+                    requiresCheckIn 
+                      ? 'bg-zinc-950/50 border-zinc-800/50 text-zinc-400 cursor-not-allowed' 
+                      : 'bg-zinc-950 border-zinc-800 text-white focus:outline-none focus:border-red-600'
+                  }`}
                 />
+                {requiresCheckIn && (
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-500 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider">
+                    <CheckCircle2 size={12} /> Validado
+                  </div>
+                )}
               </div>
 
               <div className="relative">
@@ -373,13 +511,23 @@ export default function MigrationEnrollment() {
                 <input 
                   type="email"
                   required
+                  readOnly={!!requiresCheckIn}
                   placeholder="Confirme o E-mail"
                   value={formData.confirmEmail}
-                  onChange={(e) => setFormData({ ...formData, confirmEmail: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-red-600 transition-all"
+                  onChange={(e) => !requiresCheckIn && setFormData({ ...formData, confirmEmail: e.target.value })}
+                  className={`w-full border rounded-xl py-4 pl-12 pr-4 transition-all ${
+                    requiresCheckIn 
+                      ? 'bg-zinc-950/50 border-zinc-800/50 text-zinc-400 cursor-not-allowed' 
+                      : 'bg-zinc-950 border-zinc-800 text-white focus:outline-none focus:border-red-600'
+                  }`}
                 />
-                {formData.confirmEmail && formData.email !== formData.confirmEmail && (
+                {!requiresCheckIn && formData.confirmEmail && formData.email !== formData.confirmEmail && (
                   <p className="mt-1 text-red-500 text-[10px] font-bold uppercase tracking-widest">Os e-mails não coincidem.</p>
+                )}
+                {requiresCheckIn && (
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-500 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider">
+                    <CheckCircle2 size={12} /> Validado
+                  </div>
                 )}
               </div>
 
@@ -459,11 +607,21 @@ export default function MigrationEnrollment() {
                 <input 
                   type="email"
                   required
+                  readOnly={!!requiresCheckIn}
                   placeholder="Seu E-mail"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl py-4 pl-12 pr-4 text-white focus:outline-none focus:border-red-600 transition-all"
+                  onChange={(e) => !requiresCheckIn && setFormData({ ...formData, email: e.target.value })}
+                  className={`w-full border rounded-xl py-4 pl-12 pr-4 transition-all ${
+                    requiresCheckIn 
+                      ? 'bg-zinc-950/50 border-zinc-800/50 text-zinc-400 cursor-not-allowed' 
+                      : 'bg-zinc-950 border-zinc-800 text-white focus:outline-none focus:border-red-600'
+                  }`}
                 />
+                {requiresCheckIn && (
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-500 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider">
+                    <CheckCircle2 size={12} /> Validado
+                  </div>
+                )}
               </div>
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />

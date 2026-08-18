@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { 
   getStudents, 
+  getStudentsCount,
+  getStudentsPaginated,
+  searchStudentsGlobal,
   createStudent, 
   updateStudent, 
   updateStudentEmailAdmin,
@@ -37,6 +40,13 @@ const StudentManager: React.FC = () => {
   const [availableClasses, setAvailableClasses] = useState<SimulatedClass[]>([]);
   const [availableProducts, setAvailableProducts] = useState<TictoProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  // Pagination & Search States
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalStudents, setTotalStudents] = useState(0);
+  const [pageLastDocs, setPageLastDocs] = useState<(any | null)[]>([null]);
+  const [hasMore, setHasMore] = useState(true);
+  const [isSearching, setIsSearching] = useState(false);
   
   // Filter State
   const [searchTerm, setSearchTerm] = useState('');
@@ -75,15 +85,28 @@ const StudentManager: React.FC = () => {
   // === DATA FETCHING ===
   const fetchData = useCallback(async () => {
     try {
-      // Fetch students, plans, classes, and products in parallel
-      const [studentsData, plansData, classesData, productsData] = await Promise.all([
-        getStudents(),
+      setLoading(true);
+      
+      // Fetch total count of students
+      const count = await getStudentsCount();
+      setTotalStudents(count);
+
+      // Fetch first page of students
+      const paginatedResult = await getStudentsPaginated(50, null);
+      setStudents(paginatedResult.students);
+      
+      // Reset pagination states
+      setPageLastDocs([null, paginatedResult.lastDoc]);
+      setHasMore(paginatedResult.students.length === 50);
+      setCurrentPage(1);
+
+      // Fetch static metadata in parallel
+      const [plansData, classesData, productsData] = await Promise.all([
         getPlans(),
         getSimulatedClasses(),
         getProducts()
       ]);
       
-      setStudents(studentsData);
       setAvailablePlans(plansData);
       setAvailableClasses(classesData);
       setAvailableProducts(productsData);
@@ -94,9 +117,75 @@ const StudentManager: React.FC = () => {
     }
   }, []);
 
+  const handlePageChange = async (newPage: number) => {
+    if (newPage < 1 || (newPage > 1 && !hasMore && newPage > currentPage)) return;
+    
+    setLoading(true);
+    try {
+      const cursor = pageLastDocs[newPage - 1] || null;
+      const paginatedResult = await getStudentsPaginated(50, cursor);
+      
+      setStudents(paginatedResult.students);
+      
+      // Update pageLastDocs array for next pages
+      const updatedDocs = [...pageLastDocs];
+      updatedDocs[newPage] = paginatedResult.lastDoc;
+      setPageLastDocs(updatedDocs);
+      
+      setHasMore(paginatedResult.students.length === 50);
+      setCurrentPage(newPage);
+    } catch (error) {
+      console.error("Erro ao mudar de página:", error);
+      toast.error("Erro ao carregar a página.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Trigger search when searchTerm changes with a debounce
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(async () => {
+      const trimmed = searchTerm.trim();
+      if (trimmed.length > 0) {
+        setIsSearching(true);
+        setLoading(true);
+        try {
+          const results = await searchStudentsGlobal(trimmed);
+          setStudents(results);
+        } catch (error) {
+          console.error("Erro na busca de alunos:", error);
+        } finally {
+          setLoading(false);
+        }
+      } else {
+        // If search was active and is now cleared, reset to first page
+        if (isSearching) {
+          setIsSearching(false);
+          setLoading(true);
+          try {
+            const count = await getStudentsCount();
+            setTotalStudents(count);
+
+            const paginatedResult = await getStudentsPaginated(50, null);
+            setStudents(paginatedResult.students);
+            setPageLastDocs([null, paginatedResult.lastDoc]);
+            setHasMore(paginatedResult.students.length === 50);
+            setCurrentPage(1);
+          } catch (error) {
+            console.error("Erro ao recarregar alunos:", error);
+          } finally {
+            setLoading(false);
+          }
+        }
+      }
+    }, 400);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchTerm, isSearching]);
 
   // === HANDLERS ===
 
@@ -276,12 +365,15 @@ const StudentManager: React.FC = () => {
   // === FILTERING ===
 
   const filteredStudents = students.filter(student => {
-    // 1. Text Search
-    const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = 
-        (student.name || '').toLowerCase().includes(searchLower) || 
-        (student.email || '').toLowerCase().includes(searchLower) ||
-        (student.cpf || '').includes(searchTerm);
+    // 1. Text Search (if isSearching is active, server filtered, but double check with fallback)
+    let matchesSearch = true;
+    if (!isSearching && searchTerm.trim().length > 0) {
+      const searchLower = searchTerm.toLowerCase();
+      matchesSearch = 
+          (student.name || '').toLowerCase().includes(searchLower) || 
+          (student.email || '').toLowerCase().includes(searchLower) ||
+          (student.cpf || '').includes(searchTerm);
+    }
 
     // 2. Status Filter
     const active = isActive(student);
@@ -354,6 +446,47 @@ const StudentManager: React.FC = () => {
         <SecurityContent students={students} onUpdate={fetchData} />
       ) : (
         <>
+            {/* DASHBOARD BAR */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+              {/* Total Users */}
+              <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-2xl flex items-center justify-between shadow-xl">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block">Total de Alunos</span>
+                  <span className="text-3xl font-black text-white font-mono">{totalStudents}</span>
+                  <span className="text-[9px] text-zinc-400 block uppercase">Alunos Cadastrados</span>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-brand-red/10 border border-brand-red/20 flex items-center justify-center text-brand-red shadow-[0_0_15px_rgba(255,0,0,0.1)]">
+                  <Search size={20} className="text-brand-red" />
+                </div>
+              </div>
+
+              {/* Status Indicator */}
+              <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-2xl flex items-center justify-between shadow-xl">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block">Filtro de Status</span>
+                  <span className="text-xl font-black text-white uppercase tracking-tighter block mt-1">
+                    {statusFilter === 'ALL' ? 'Todos os Alunos' : statusFilter === 'ACTIVE' ? 'Apenas Ativos' : 'Inativos/Expirados'}
+                  </span>
+                  <span className="text-[9px] text-zinc-400 block uppercase">Filtro ativo no painel</span>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-purple-950/20 border border-purple-800/20 flex items-center justify-center text-purple-400">
+                  <Filter size={20} />
+                </div>
+              </div>
+
+              {/* Combos Total */}
+              <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-2xl flex items-center justify-between shadow-xl">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black text-zinc-500 uppercase tracking-widest block">Combos Disponíveis</span>
+                  <span className="text-3xl font-black text-white font-mono">{availableProducts.length}</span>
+                  <span className="text-[9px] text-zinc-400 block uppercase">Produtos para associação</span>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-amber-950/20 border border-amber-800/20 flex items-center justify-center text-amber-400">
+                  <Lock size={20} />
+                </div>
+              </div>
+            </div>
+
             {/* FILTER BAR */}
             <div className="p-1 bg-zinc-900/30 border border-zinc-800/50 rounded-xl flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 px-4 py-2 text-[10px] font-black text-zinc-500 uppercase tracking-widest">
@@ -576,6 +709,48 @@ const StudentManager: React.FC = () => {
             </table>
         )}
       </div>
+
+      {/* PAGINATION PANEL */}
+      {!isSearching && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-zinc-900/10 border border-zinc-800/40 rounded-xl">
+          <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+            Mostrando {filteredStudents.length} alunos • Total de {totalStudents} cadastros
+          </div>
+          
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage === 1 || loading}
+              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-[10px] font-black uppercase text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all tracking-widest"
+            >
+              Anterior
+            </button>
+            
+            <div className="px-4 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[10px] font-black text-white uppercase tracking-widest font-mono">
+              Página {currentPage} de {Math.max(1, Math.ceil(totalStudents / 50))}
+            </div>
+
+            <button
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={!hasMore || loading}
+              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-[10px] font-black uppercase text-zinc-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all tracking-widest"
+            >
+              Próxima
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isSearching && (
+        <div className="flex items-center justify-between gap-4 mt-6 px-4 py-3 bg-zinc-900/10 border border-zinc-800/40 rounded-xl">
+          <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+            Resultados da Busca: {filteredStudents.length} {filteredStudents.length === 1 ? 'aluno encontrado' : 'alunos encontrados'}
+          </div>
+          <div className="text-[10px] font-bold text-brand-red uppercase tracking-wider animate-pulse">
+            Modo de Busca Global Ativo
+          </div>
+        </div>
+      )}
       </>
       )}
 
