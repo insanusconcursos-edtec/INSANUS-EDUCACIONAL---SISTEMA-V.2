@@ -694,6 +694,54 @@ async function setupVite(app: any) {
         return res.status(200).json({ success: true, message: 'Link excluído com sucesso' });
       }
 
+      if (action === 'edit') {
+        const { expiresAt, accessDurationDays, authorizedEmails } = req.body;
+        const updates: any = {};
+        
+        if (expiresAt !== undefined) {
+          updates.expiresAt = expiresAt;
+        }
+        if (accessDurationDays !== undefined) {
+          updates.accessDurationDays = Number(accessDurationDays);
+        }
+        if (authorizedEmails !== undefined) {
+          const existingEmails = Array.isArray(linkData?.authorizedEmails) ? linkData.authorizedEmails : [];
+          const existingMap = new Map<string, any>();
+          existingEmails.forEach((item: any) => {
+            if (item && item.email) {
+              existingMap.set(item.email.trim().toLowerCase(), item);
+            }
+          });
+
+          const cleanEmails = Array.isArray(authorizedEmails)
+            ? authorizedEmails.map((email: string) => {
+                const normalized = email.trim().toLowerCase();
+                if (existingMap.has(normalized)) {
+                  return existingMap.get(normalized);
+                } else {
+                  return {
+                    email: normalized,
+                    status: 'pending',
+                    completedAt: null,
+                    completedUid: null
+                  };
+                }
+              })
+            : [];
+          updates.authorizedEmails = cleanEmails;
+        }
+
+        await docRef.update(updates);
+        
+        // Fetch updated doc to return to frontend
+        const updatedSnap = await docRef.get();
+        return res.status(200).json({ 
+          success: true, 
+          message: 'Link atualizado com sucesso', 
+          link: { id: updatedSnap.id, ...updatedSnap.data() } 
+        });
+      }
+
       return res.status(400).json({ success: false, error: 'Ação inválida' });
     } catch (error) {
       console.error("Erro ao gerenciar link de migração:", error);

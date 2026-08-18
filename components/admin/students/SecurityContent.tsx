@@ -1,6 +1,6 @@
 import React from 'react';
-import { ShieldAlert, Unlock, Star, ShieldCheck } from 'lucide-react';
-import { Student, unblockStudent, setExceptionStatus } from '../../../services/userService';
+import { ShieldAlert, Unlock, Star, ShieldCheck, Loader2 } from 'lucide-react';
+import { Student, unblockStudent, setExceptionStatus, getBlockedStudents, getWhitelistStudents, searchStudentsGlobal } from '../../../services/userService';
 import { toast } from 'react-hot-toast';
 
 interface Props {
@@ -11,11 +11,60 @@ interface Props {
 const SecurityContent: React.FC<Props> = ({ students, onUpdate }) => {
     
     const [searchTerm, setSearchTerm] = React.useState('');
+    const [blockedStudents, setBlockedStudents] = React.useState<Student[]>([]);
+    const [exceptionStudents, setExceptionStudents] = React.useState<Student[]>([]);
+    const [searchedStudents, setSearchedStudents] = React.useState<Student[]>([]);
+    const [loadingSecurity, setLoadingSecurity] = React.useState(true);
+    const [searching, setSearching] = React.useState(false);
+
+    const loadSecurityData = React.useCallback(async () => {
+        try {
+            setLoadingSecurity(true);
+            const [blocked, whitelist] = await Promise.all([
+                getBlockedStudents(),
+                getWhitelistStudents()
+            ]);
+            setBlockedStudents(blocked);
+            setExceptionStudents(whitelist);
+        } catch (error) {
+            console.error("Erro ao carregar dados de segurança:", error);
+            toast.error("Erro ao carregar dados de segurança.");
+        } finally {
+            setLoadingSecurity(false);
+        }
+    }, []);
+
+    React.useEffect(() => {
+        loadSecurityData();
+    }, [loadSecurityData]);
+
+    React.useEffect(() => {
+        const delayDebounceFn = setTimeout(async () => {
+            const trimmed = searchTerm.trim();
+            if (trimmed.length > 0) {
+                setSearching(true);
+                try {
+                    const results = await searchStudentsGlobal(trimmed);
+                    // Filter out already exceptions
+                    setSearchedStudents(results.filter(s => !s.isException));
+                } catch (error) {
+                    console.error("Erro na busca de alunos:", error);
+                } finally {
+                    setSearching(false);
+                }
+            } else {
+                setSearchedStudents([]);
+            }
+        }, 400);
+
+        return () => clearTimeout(delayDebounceFn);
+    }, [searchTerm]);
     
     const handleUnblock = async (uid: string) => {
         try {
             await unblockStudent(uid);
             toast.success("Conta desbloqueada!");
+            loadSecurityData();
             onUpdate();
         } catch (error) {
             toast.error("Erro ao desbloquear.");
@@ -26,6 +75,7 @@ const SecurityContent: React.FC<Props> = ({ students, onUpdate }) => {
         try {
             await setExceptionStatus(uid, !isException);
             toast.success(!isException ? "Adicionado à lista de exceções." : "Removido da lista de exceções.");
+            loadSecurityData();
             onUpdate();
             setSearchTerm('');
         } catch (error) {
@@ -33,16 +83,14 @@ const SecurityContent: React.FC<Props> = ({ students, onUpdate }) => {
         }
     };
 
-    const blockedStudents = students.filter(s => s.blocked);
-    const exceptionStudents = students.filter(s => s.isException);
-    
-    const filteredStudents = searchTerm ? students.filter(s => 
-        !s.isException && (
-            s.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            s.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            s.cpf?.includes(searchTerm)
-        )
-    ) : [];
+    if (loadingSecurity) {
+        return (
+            <div className="flex flex-col items-center justify-center py-16 text-zinc-500 gap-2">
+                <Loader2 className="animate-spin text-brand-red" size={24} />
+                <span className="text-xs uppercase font-black tracking-widest">Carregando painel de segurança...</span>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -99,9 +147,14 @@ const SecurityContent: React.FC<Props> = ({ students, onUpdate }) => {
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                 />
-                                {filteredStudents.length > 0 && (
+                                {searching && (
+                                    <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                        <Loader2 className="animate-spin text-zinc-500" size={14} />
+                                    </div>
+                                )}
+                                {searchedStudents.length > 0 && (
                                     <div className="absolute z-10 w-full bg-zinc-800 border border-zinc-700 rounded-lg mt-1 max-h-48 overflow-y-auto">
-                                        {filteredStudents.map(s => (
+                                        {searchedStudents.map(s => (
                                             <button 
                                                 key={s.uid} 
                                                 className="w-full text-left p-2 text-xs text-white hover:bg-zinc-700 border-b border-zinc-700"

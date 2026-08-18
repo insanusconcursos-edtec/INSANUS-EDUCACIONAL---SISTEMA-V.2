@@ -333,6 +333,38 @@ export const getStudentsPaginated = async (
 };
 
 /**
+ * Fetches all blocked students across the entire database
+ */
+export const getBlockedStudents = async (): Promise<Student[]> => {
+  const q = query(
+    collection(db, 'users'),
+    where('role', '==', 'student'),
+    where('blocked', '==', true)
+  );
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => toPlainObject({
+    ...doc.data(),
+    uid: doc.id
+  }) as Student);
+};
+
+/**
+ * Fetches all whitelist students across the entire database
+ */
+export const getWhitelistStudents = async (): Promise<Student[]> => {
+  const q = query(
+    collection(db, 'users'),
+    where('role', '==', 'student'),
+    where('isException', '==', true)
+  );
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => toPlainObject({
+    ...doc.data(),
+    uid: doc.id
+  }) as Student);
+};
+
+/**
  * Performs a global search across name, email, and CPF prefixes on the entire database
  * and filters by role == 'student' in memory to avoid complex multi-field index requirements.
  */
@@ -948,6 +980,8 @@ export const userService = {
   getStudents,
   getStudentsCount,
   getStudentsPaginated,
+  getBlockedStudents,
+  getWhitelistStudents,
   searchStudentsGlobal,
   getStudentById,
   grantStudentAccess,
